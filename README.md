@@ -1,2 +1,2 @@
 # Vitrum-launcher
-An Zalith Launcher fork to focuses performance and "liquid glass"
+An Zalith Launcher 2 Fork that focuses performance and "liquid glass" thing
