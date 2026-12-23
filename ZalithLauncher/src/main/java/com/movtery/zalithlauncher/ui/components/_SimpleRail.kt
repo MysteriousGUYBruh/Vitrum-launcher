@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.ui.screens.content.elements.DisabledAlpha
+import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
+import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 
 /**
  * 导航栏item组件，可包含图标与文字。当item被选中时，
@@ -80,9 +82,11 @@ fun TextRailItem(
     unselectedContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     enabled: Boolean = true
 ) {
+    val glass = isGlassActive()
+    val prism = isPrismStyle()
     val animationProgress by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        animationSpec = if (glass) PillSpring else tween(durationMillis = 300, easing = FastOutSlowInEasing),
         label = "SelectionAnimation"
     )
 
@@ -96,7 +100,7 @@ fun TextRailItem(
         Canvas(
             modifier = Modifier
                 .matchParentSize()
-                .alpha(animationProgress)
+                .alpha(animationProgress.coerceIn(0f, 1f))
         ) {
             val maxWidth = size.width
             val minWidth = 0f
@@ -104,12 +108,22 @@ fun TextRailItem(
 
             val left = (maxWidth - currentWidth) / 2
 
+            if (glass) {
+                drawGlassPill(
+                    color = backgroundColor,
+                    topLeft = Offset(left, 0f),
+                    size = Size(currentWidth, size.height),
+                    progress = animationProgress
+                )
+                return@Canvas
+            }
+
             //绘制胶囊形状背景
             drawRoundRect(
                 color = backgroundColor,
                 topLeft = Offset(left, 0f),
                 size = Size(currentWidth, size.height),
-                cornerRadius = CornerRadius(size.height / 2, size.height / 2)
+                cornerRadius = CornerRadius(if (prism) 3.dp.toPx() else size.height / 2)
             )
         }
 

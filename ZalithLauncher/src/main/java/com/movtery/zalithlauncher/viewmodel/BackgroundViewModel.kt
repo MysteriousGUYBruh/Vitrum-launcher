@@ -41,10 +41,12 @@ import com.movtery.zalithlauncher.path.PathManager
 import com.movtery.zalithlauncher.setting.LauncherSettings
 import com.movtery.zalithlauncher.setting.enums.GlassMode
 import com.movtery.zalithlauncher.ui.components.LocalFileRevisions
+import com.movtery.zalithlauncher.ui.theme.glass.GlassBackdrop
 import com.movtery.zalithlauncher.ui.theme.glass.GlassWallpaperSpec
+import com.movtery.zalithlauncher.ui.theme.glass.currentGlassBackdrop
 import com.movtery.zalithlauncher.ui.theme.glass.drawGlassWallpaper
 import com.movtery.zalithlauncher.ui.theme.glass.findGlassWallpaper
-import com.movtery.zalithlauncher.utils.image.isGifFile
+import com.movtery.zalithlauncher.utils.image.isAnimatedImageFile
 import com.movtery.zalithlauncher.utils.image.isImageFile
 import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.utils.video.isVideoFile
@@ -60,7 +62,7 @@ import org.apache.commons.io.FileUtils
 /**
  * 启动器背景管理
  */
-class BackgroundViewModel: ViewModel() {
+class BackgroundViewModel : ViewModel(), GlassBackdrop {
     /** The image or video picked by the user */
     private val customFile: File = PathManager.FILE_LAUNCHER_BACKGROUND
 
@@ -75,7 +77,7 @@ class BackgroundViewModel: ViewModel() {
     /**
      * 背景文件是否有效（存在，且是有效的视频或图片）
      */
-    var isValid by mutableStateOf(false)
+    override var isValid by mutableStateOf(false)
         private set
 
     /**
@@ -103,7 +105,7 @@ class BackgroundViewModel: ViewModel() {
      * 背景容器在屏幕坐标系中的区域，由背景捕获节点在布局时记录；
      * 玻璃模糊层依据它与自身位置对齐采样模糊位图
      */
-    var backgroundBounds by mutableStateOf(Rect.Zero)
+    override var backgroundBounds by mutableStateOf(Rect.Zero)
         private set
 
     private val glassBlur = BackgroundGlassBlur { backgroundFile }
@@ -111,7 +113,7 @@ class BackgroundViewModel: ViewModel() {
     /**
      * Android 12+ 上由背景捕获节点维护的共享预模糊 GPU 层
      */
-    val glassLayer: GraphicsLayer? get() = glassBlur.glassLayer
+    override val glassLayer: GraphicsLayer? get() = glassBlur.glassLayer
 
     /**
      * Android 12- 上由背景捕获节点维护的清晰捕获层
@@ -124,7 +126,7 @@ class BackgroundViewModel: ViewModel() {
     val blurredBackground: ImageBitmap? get() = glassBlur.blurredBackground
 
     /** 同一次读取同时取得位图与预合成标记，避免发布切换时混用两帧的元数据 */
-    internal val blurredBackgroundFrame: BlurredBackgroundFrame? get() = glassBlur.blurredBackgroundFrame
+    override val blurredBackgroundFrame: BlurredBackgroundFrame? get() = glassBlur.blurredBackgroundFrame
 
     fun updateBackgroundBounds(coordinates: LayoutCoordinates) {
         val position = coordinates.positionOnScreen()
@@ -155,7 +157,7 @@ class BackgroundViewModel: ViewModel() {
             val isImage = customFile.isImageFile()
             //如果文件是图片，则不检查是否为视频
             val isVideo = if (!isImage) customFile.isVideoFile() else false
-            val isAnimatedImage = if (isImage) customFile.isGifFile() else false
+            val isAnimatedImage = if (isImage) customFile.isAnimatedImageFile() else false
             custom = customFile.exists() && (isImage || isVideo)
             val wallpaper = if (!custom && LauncherSettings.glassMode.getValue() != GlassMode.OFF) {
                 findGlassWallpaper(customFile.parentFile)
@@ -297,7 +299,7 @@ fun <E> influencedByBackground(
     enabled: Boolean = true
 ): E {
     return if (enabled) {
-        if (LocalBackgroundViewModel.current?.isValid == true) {
+        if (currentGlassBackdrop() != null) {
             influenced
         } else {
             value

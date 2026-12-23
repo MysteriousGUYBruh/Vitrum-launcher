@@ -74,6 +74,7 @@ import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.ui.base.BaseScreen
 import com.movtery.zalithlauncher.ui.components.AppDialog
 import com.movtery.zalithlauncher.ui.components.CardTitleLayout
+import com.movtery.zalithlauncher.ui.components.DialogSurface
 import com.movtery.zalithlauncher.ui.components.IconTextButton
 import com.movtery.zalithlauncher.ui.components.MarqueeText
 import com.movtery.zalithlauncher.ui.components.SimpleAlertDialog
@@ -465,7 +466,7 @@ private fun SelectJavaRuntimeDialog(
                 .fillMaxWidth(0.55f),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .padding(all = 6.dp)
                     .fillMaxWidth()

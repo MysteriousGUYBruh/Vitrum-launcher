@@ -19,6 +19,7 @@
 package com.movtery.zalithlauncher.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,8 +28,11 @@ import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CardElevation
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.UiComposable
 import androidx.compose.ui.graphics.Color
@@ -51,6 +55,22 @@ private fun flatCardElevation() = CardDefaults.cardElevation(
     disabledElevation = 0.dp
 )
 
+/** Glass lies on top of the background instead of being painted on it */
+@Composable
+private fun cardElevation(influencedByBackground: Boolean): CardElevation =
+    if (isGlassActive(influencedByBackground)) {
+        CardDefaults.cardElevation(
+            defaultElevation = 3.dp,
+            pressedElevation = 2.dp,
+            focusedElevation = 3.dp,
+            hoveredElevation = 3.dp,
+            draggedElevation = 6.dp,
+            disabledElevation = 0.dp
+        )
+    } else {
+        flatCardElevation()
+    }
+
 /** Glass paints its own tint, a container color below it would only be overdraw */
 @Composable
 private fun CardColors.glassAware(influencedByBackground: Boolean): CardColors =
@@ -69,7 +89,7 @@ fun BackgroundCard(
         containerColor = cardColor(influencedByBackground),
         contentColor = onCardColor()
     ),
-    elevation: CardElevation = flatCardElevation(),
+    elevation: CardElevation = cardElevation(influencedByBackground),
     blur: Int = LauncherSettings.backgroundBlur.state,
     border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -102,26 +122,43 @@ fun BackgroundCard(
         contentColor = onCardColor(),
         disabledContainerColor = cardColor(influencedByBackground)
     ),
-    elevation: CardElevation = flatCardElevation(),
+    elevation: CardElevation = cardElevation(influencedByBackground),
     blur: Int = LauncherSettings.backgroundBlur.state,
     border: BorderStroke? = null,
     onClick: () -> Unit,
     enabled: Boolean = true,
     content: @Composable @UiComposable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = modifier,
-        shape = shape,
-        colors = colors.glassAware(influencedByBackground),
-        elevation = elevation,
-        border = border,
-        onClick = onClick,
-        enabled = enabled,
+    val interactionSource = remember { MutableInteractionSource() }
+    val ripple = LocalRippleConfiguration.current
+
+    //glass answers a press with its own lens and glow, a ripple on top would hide both
+    CompositionLocalProvider(
+        LocalRippleConfiguration provides if (isGlassActive(influencedByBackground)) null else ripple
     ) {
-        Column(
-            modifier = Modifier.backgroundGlass(blur, colors.containerColor, influencedByBackground, shape),
-            content = content
-        )
+        Card(
+            modifier = modifier,
+            shape = shape,
+            colors = colors.glassAware(influencedByBackground),
+            elevation = elevation,
+            border = border,
+            onClick = onClick,
+            enabled = enabled,
+            interactionSource = interactionSource,
+        ) {
+            CompositionLocalProvider(LocalRippleConfiguration provides ripple) {
+                Column(
+                    modifier = Modifier.backgroundGlass(
+                        blur = blur,
+                        color = colors.containerColor,
+                        enabled = influencedByBackground,
+                        shape = shape,
+                        interactionSource = interactionSource
+                    ),
+                    content = content
+                )
+            }
+        }
     }
 }
 

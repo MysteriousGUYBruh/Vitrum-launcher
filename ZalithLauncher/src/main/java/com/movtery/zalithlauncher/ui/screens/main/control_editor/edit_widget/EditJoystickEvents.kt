@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
@@ -47,6 +47,7 @@ import com.movtery.layer_controller.observable.joystickDirectionEventsProvider
 import com.movtery.layer_controller.observable.joystickLockEventsProvider
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.ui.components.AppDialog
+import com.movtery.zalithlauncher.ui.components.DialogSurface
 import com.movtery.zalithlauncher.ui.components.MarqueeText
 import com.movtery.zalithlauncher.ui.components.rememberDialogMaxHeight
 import com.movtery.zalithlauncher.ui.components.verticalScrollWithBar
@@ -385,12 +386,11 @@ private fun JoystickLauncherEventDialog(
     AppDialog(
         onDismissRequest = onDismiss
     ) {
-        Surface(
+        DialogSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge,
             color = cardColor(false),
             contentColor = onCardColor(),
-            tonalElevation = 3.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 val tabs = remember {
@@ -515,7 +515,7 @@ private fun JoystickKeyEventDialog(
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .padding(all = 3.dp)
                     .heightIn(max = (maxHeight - 6.dp).coerceAtMost(rememberDialogMaxHeight()))

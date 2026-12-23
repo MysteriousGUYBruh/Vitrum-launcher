@@ -33,6 +33,7 @@ import com.movtery.zalithlauncher.game.account.isMicrosoftAccount
 import com.movtery.zalithlauncher.game.account.isReloginRequired
 import com.movtery.zalithlauncher.game.account.microsoft.validateAccessToken
 import com.movtery.zalithlauncher.game.account.refreshMicrosoft
+import com.movtery.zalithlauncher.game.booster.cleanMemory
 import com.movtery.zalithlauncher.game.download.game.GameLibDownloader
 import com.movtery.zalithlauncher.game.renderer.RendererInterface
 import com.movtery.zalithlauncher.game.renderer.Renderers
@@ -52,6 +53,7 @@ import com.movtery.zalithlauncher.game.version.installed.utils.isLowerVer
 import com.movtery.zalithlauncher.game.version.mod.AllModReader
 import com.movtery.zalithlauncher.game.version.mod.isEnabled
 import com.movtery.zalithlauncher.game.versioninfo.models.GameManifest
+import com.movtery.zalithlauncher.setting.GameSettings
 import com.movtery.zalithlauncher.ui.activities.runGame
 import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.utils.GSON
@@ -255,6 +257,15 @@ class GameLaunchFlow(scope: CoroutineScope) {
                         onError = onError
                     )
                 )
+            }
+
+            if (GameSettings.cleanMemoryOnLaunch.getValue()) {
+                addTask(
+                    icon = R.drawable.ic_speed,
+                    title = androidText(R.string.booster_clean_title)
+                ) { _ ->
+                    cleanMemory(context)
+                }
             }
 
             //启动游戏

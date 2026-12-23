@@ -28,6 +28,7 @@ import com.movtery.zalithlauncher.setting.enums.BackgroundBlur
 import com.movtery.zalithlauncher.setting.enums.DarkMode
 import com.movtery.zalithlauncher.setting.enums.GlassMode
 import com.movtery.zalithlauncher.setting.enums.MirrorSourceType
+import com.movtery.zalithlauncher.setting.enums.UiStyle
 import com.movtery.zalithlauncher.ui.theme.ColorThemeType
 
 object LauncherSettings : SettingsRegistry() {
@@ -50,6 +51,16 @@ object LauncherSettings : SettingsRegistry() {
      * 自定义颜色配色风格
      */
     val launcherCustomPaletteStyle = enumSetting("launcherCustomPaletteStyle", PaletteStyle.TonalSpot)
+
+    /**
+     * Overall layout of the launcher
+     */
+    val uiStyle = enumSetting("uiStyle", UiStyle.GLASS)
+
+    /**
+     * Names of the collapsed instance groups of [UiStyle.PRISM]
+     */
+    val prismCollapsedGroups = stringListSetting("prismCollapsedGroups", emptyList())
 
     /**
      * 启动器UI深色主题
@@ -104,7 +115,7 @@ object LauncherSettings : SettingsRegistry() {
     /**
      * 启动器背景模糊效果
      */
-    val backgroundBlur = intSetting("backgroundBlur", 14, 0..40)
+    val backgroundBlur = intSetting("backgroundBlur", 8, 0..40)
 
     /**
      * 启动器背景模糊效果类型
@@ -116,6 +127,9 @@ object LauncherSettings : SettingsRegistry() {
      */
     val glassMode = enumSetting("glassMode", GlassMode.FULL)
 
+    /** The full look was too much for this device, so it is drawn as [GlassMode.LITE] */
+    val glassAutoLite = boolSetting("glassAutoLite", false)
+
     /**
      * Show the animated 3D player model on the home screen
      */
@@ -125,6 +139,9 @@ object LauncherSettings : SettingsRegistry() {
      * 启动器日志保留天数
      */
     val launcherLogRetentionDays = intSetting("launcherLogRetentionDays", 7, 1..14)
+
+    /** CurseForge API key entered by the user, preferred over the one of the build */
+    val curseForgeApiKey = stringSetting("curseForgeApiKey", "")
 
     /**
      * 游戏内容下载源

@@ -49,10 +49,11 @@ object Renderers {
         }
 
         addRenderers(
+            //the first one also stands in for a renderer that is not installed any more
+            MobileGluesRenderer,
             NGGL4ESRenderer,
             GL4ESRenderer,
             KopperZinkRenderer,
-            MobileGluesRenderer,
             VirGLRenderer,
             FreedrenoRenderer,
             PanfrostRenderer

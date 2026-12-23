@@ -329,9 +329,11 @@ static int fps = 0;
 static time_t lastTime = 0;
 
 void perfHintFrame(void);
+void frameLimitWait(void);
 
 void calculateFPS() {
     perfHintFrame();
+    frameLimitWait();
     frameCount++;
     time_t currentTime = time(NULL);
 

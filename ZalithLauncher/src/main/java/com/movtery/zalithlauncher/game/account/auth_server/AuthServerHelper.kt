@@ -46,7 +46,9 @@ class AuthServerHelper(
     private val password: String,
     private val onSuccess: suspend (Account, Task) -> Unit = { _, _ -> },
     private val onFailed: (th: Throwable) -> Unit = {},
-    private val onFinally: () -> Unit = {}
+    private val onFinally: () -> Unit = {},
+    /** Only sent while logging in, never saved with the account */
+    private val twoFactorCode: String = ""
 ) {
     constructor(
         server: AuthServer,
@@ -54,8 +56,9 @@ class AuthServerHelper(
         password: String,
         onSuccess: suspend (Account, Task) -> Unit = { _, _ -> },
         onFailed: (th: Throwable) -> Unit = {},
-        onFinally: () -> Unit = {}
-    ): this(server.baseUrl, server.serverName, email, password, onSuccess, onFailed, onFinally)
+        onFinally: () -> Unit = {},
+        twoFactorCode: String = ""
+    ): this(server.baseUrl, server.serverName, email, password, onSuccess, onFailed, onFinally, twoFactorCode)
 
     private val apiServer = AuthServerApi(baseUrl)
 
@@ -71,7 +74,7 @@ class AuthServerHelper(
             dispatcher = Dispatchers.IO,
             task = { task ->
                 apiServer.login(
-                    context, email, password,
+                    context, email, loginPassword(password, twoFactorCode),
                     onSuccess = { authResult ->
                         if (!Objects.isNull(authResult.selectedProfile)) {
                             onlyOneRole(authResult, task)

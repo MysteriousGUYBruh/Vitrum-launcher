@@ -112,6 +112,17 @@ class Version(
         }
     }
 
+    /** Group of the instance grid, empty for none */
+    @IgnoredOnParcel
+    var groupState by mutableStateOf(versionConfig.group)
+        private set
+
+    fun setGroupAndSave(value: String) {
+        this.versionConfig.setGroupAndSave(value) { state ->
+            this.groupState = state
+        }
+    }
+
     /**
      * 启动游戏前设置的渲染器信息
      */

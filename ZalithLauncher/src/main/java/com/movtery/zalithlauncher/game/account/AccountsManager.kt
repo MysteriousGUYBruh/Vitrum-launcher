@@ -25,10 +25,13 @@ import com.movtery.zalithlauncher.coroutine.TaskSystem
 import com.movtery.zalithlauncher.database.AppDatabase
 import com.movtery.zalithlauncher.game.account.auth_server.data.AuthServer
 import com.movtery.zalithlauncher.game.account.auth_server.data.AuthServerDao
+import com.movtery.zalithlauncher.game.account.auth_server.isElyBy
 import com.movtery.zalithlauncher.setting.MiscSettings
 import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.utils.network.isNetworkAvailable
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,8 +40,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.apache.commons.io.FileUtils
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 
 private const val TAG = "AccountManager"
 
@@ -316,6 +317,6 @@ object AccountsManager {
      * 认证服务器是否存在
      */
     fun isAuthServerExists(baseUrl: String): Boolean {
-        return baseUrl.isNotEmpty() && _authServers.any { it.baseUrl == baseUrl }
+        return isElyBy(baseUrl) || (baseUrl.isNotEmpty() && _authServers.any { it.baseUrl == baseUrl })
     }
 }

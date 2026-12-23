@@ -38,19 +38,15 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -79,19 +75,20 @@ import com.movtery.zalithlauncher.ui.AndroidStringText
 import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.ui.components.AppDialog
 import com.movtery.zalithlauncher.ui.components.ButtonPosition
-import com.movtery.zalithlauncher.ui.components.LocalImage
+import com.movtery.zalithlauncher.ui.components.DialogSurface
+import com.movtery.zalithlauncher.ui.components.LocalPicture
 import com.movtery.zalithlauncher.ui.components.MarqueeText
 import com.movtery.zalithlauncher.ui.components.PositionButton
 import com.movtery.zalithlauncher.ui.components.PositionFilledTonalButton
 import com.movtery.zalithlauncher.ui.components.SimpleAlertDialog
 import com.movtery.zalithlauncher.ui.components.VideoPlayer
 import com.movtery.zalithlauncher.ui.components.rememberDialogMaxHeight
-import com.movtery.zalithlauncher.ui.components.rememberLocalImageModel
 import com.movtery.zalithlauncher.ui.screens.content.FirstLoginMenu
 import com.movtery.zalithlauncher.ui.theme.backgroundColor
 import com.movtery.zalithlauncher.ui.theme.cardColor
 import com.movtery.zalithlauncher.ui.theme.glass.GlassWallpaperImage
 import com.movtery.zalithlauncher.ui.theme.onCardColor
+import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 import com.movtery.zalithlauncher.utils.canHandlePermission
 import com.movtery.zalithlauncher.utils.checkStoragePermissions
 import com.movtery.zalithlauncher.utils.device.VulkanCheckRequest
@@ -106,9 +103,7 @@ import com.movtery.zalithlauncher.viewmodel.LaunchGameViewModel
 import com.movtery.zalithlauncher.viewmodel.resolveBackgroundBlur
 import com.movtery.zalithlauncher.viewmodel.sendToast
 import com.movtery.zalithlauncher.viewmodel.whiteOverlayAlpha
-import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 
@@ -385,13 +380,14 @@ fun LaunchGameOperation(
                     onDismissRequest = {
                         launchGameViewModel.updateOperation(LaunchGameOperation.None)
                     },
-                    onConfirm = { password ->
+                    onConfirm = { password, twoFactorCode ->
                         launchGameViewModel.updateOperation(operation.copy(logging = true, error = null))
                         AuthServerHelper(
                             baseUrl = operation.account.otherBaseUrl!!,
                             serverName = operation.account.accountType!!,
                             email = operation.account.otherAccount!!,
                             password = password,
+                            twoFactorCode = twoFactorCode,
                             onSuccess = { acc, _ ->
                                 AccountsManager.markSessionValidated(acc)
                                 AccountsManager.suspendSaveAccount(acc)
@@ -479,7 +475,7 @@ private fun AccountRefreshFailedDialog(
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .padding(all = 6.dp)
                     .heightIn(max = (maxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight()))
@@ -557,6 +553,9 @@ fun Background(
     modifier: Modifier = Modifier,
     allowVideo: Boolean = true
 ) {
+    //fully covered, do not play a video for nothing
+    if (isPrismStyle()) return
+
     val blur = LauncherSettings.backgroundBlur.state
     val opacity = LauncherSettings.launcherBackgroundOpacity.state
     val backgroundMode = LauncherSettings.glassMode.state == GlassMode.OFF &&
@@ -619,50 +618,15 @@ fun Background(
                             contentScale = ContentScale.Crop
                         )
                     } else {
-                        BackgroundImage(
+                        LocalPicture(
                             modifier = Modifier.fillMaxSize(),
-                            imageFile = viewModel.backgroundFile,
-                            isAnimated = viewModel.isAnimatedImage
+                            file = viewModel.backgroundFile,
+                            animated = viewModel.isAnimatedImage,
+                            revision = viewModel.refreshTrigger
                         )
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun BackgroundImage(
-    imageFile: File,
-    isAnimated: Boolean,
-    modifier: Modifier = Modifier
-) {
-    //GIF 的动画帧由绘制 → invalidateSelf → 再绘制的自续循环推进，
-    //任何一帧失效丢失都会让动画永久冻结，由帧时钟显式逐帧驱动重绘，保证循环自愈
-    val frameTick = remember { mutableIntStateOf(0) }
-    if (isAnimated) {
-        LaunchedEffect(Unit) {
-            while (isActive) {
-                withFrameNanos { }
-                frameTick.intValue++
-            }
-        }
-    }
-
-    LocalImage(
-        model = rememberLocalImageModel(imageFile),
-        modifier = modifier.then(
-            if (isAnimated) {
-                Modifier.drawBehind {
-                    frameTick.intValue
-                }
-            } else {
-                Modifier
-            }
-        ),
-        contentScale = ContentScale.Crop,
-        crossfade = false,
-        // 背景会被捕获并模糊，硬件位图无法参与软件层处理
-        allowHardware = false,
-    )
 }

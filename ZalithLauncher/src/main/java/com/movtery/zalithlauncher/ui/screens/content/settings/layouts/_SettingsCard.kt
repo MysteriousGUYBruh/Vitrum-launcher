@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.ui.components.BackgroundCard
 import com.movtery.zalithlauncher.ui.components.TitleAndSummary
+import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 
 /**
  * 根据卡片在UI组中的位置，选择不同的圆角形状
@@ -157,7 +158,9 @@ fun rememberSettingsCardShape(
     outerShape: Dp = 28.dp,
     innerShape: Dp = 4.dp
 ): Shape {
-    return remember(position, outerShape, innerShape) {
+    val prism = isPrismStyle()
+    return remember(position, outerShape, innerShape, prism) {
+        if (prism) return@remember RoundedCornerShape(innerShape.coerceAtMost(3.dp))
         when (position) {
             CardPosition.Top -> RoundedCornerShape(
                 topStart = outerShape,

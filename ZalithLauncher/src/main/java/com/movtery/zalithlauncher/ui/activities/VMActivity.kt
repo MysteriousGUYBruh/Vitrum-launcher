@@ -24,6 +24,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Color as NativeColor
 import android.graphics.SurfaceTexture
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -36,6 +37,7 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.TextureView.SurfaceTextureListener
 import android.view.ViewGroup
+import android.view.WindowInsets as AndroidWindowInsets
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -54,7 +56,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +63,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -99,6 +101,7 @@ import com.movtery.zalithlauncher.bridge.LoggerBridge
 import com.movtery.zalithlauncher.bridge.ZLBridge
 import com.movtery.zalithlauncher.bridge.ZLBridgeStates
 import com.movtery.zalithlauncher.game.account.Account
+import com.movtery.zalithlauncher.game.booster.BoosterGuard
 import com.movtery.zalithlauncher.game.input.AWTCharSender
 import com.movtery.zalithlauncher.game.input.CharacterSenderStrategy
 import com.movtery.zalithlauncher.game.input.LWJGLCharSender
@@ -117,15 +120,19 @@ import com.movtery.zalithlauncher.game.plugin.PluginLoader
 import com.movtery.zalithlauncher.game.renderer.Renderers
 import com.movtery.zalithlauncher.game.sdl.SdlBridge
 import com.movtery.zalithlauncher.game.version.installed.Version
+import com.movtery.zalithlauncher.music.MusicPlayer
 import com.movtery.zalithlauncher.note_weaver.ui.NoteWeaverPanel
 import com.movtery.zalithlauncher.setting.ControlSettings
+import com.movtery.zalithlauncher.setting.GameSettings
 import com.movtery.zalithlauncher.setting.GameUiSettings
 import com.movtery.zalithlauncher.setting.MiscSettings
+import com.movtery.zalithlauncher.setting.MusicSettings
 import com.movtery.zalithlauncher.setting.RendererSettings
 import com.movtery.zalithlauncher.setting.enums.ResolutionRule
 import com.movtery.zalithlauncher.terracotta.TerracottaVPNService
 import com.movtery.zalithlauncher.ui.base.BaseAppCompatActivity
 import com.movtery.zalithlauncher.ui.base.ObserveFullScreenSetting
+import com.movtery.zalithlauncher.ui.components.DropdownMenu
 import com.movtery.zalithlauncher.ui.components.rememberBoxSize
 import com.movtery.zalithlauncher.ui.control.input.HidableInputLayout
 import com.movtery.zalithlauncher.ui.control.input.InputMagnifier
@@ -136,6 +143,9 @@ import com.movtery.zalithlauncher.ui.screens.game.elements.OpenFolderLayer
 import com.movtery.zalithlauncher.ui.screens.game.elements.OpenFolderOperation
 import com.movtery.zalithlauncher.ui.theme.ZalithLauncherTheme
 import com.movtery.zalithlauncher.ui.theme.backgroundColor
+import com.movtery.zalithlauncher.ui.theme.glass.GameGlassBackdrop
+import com.movtery.zalithlauncher.ui.theme.glass.LocalGameBackdrop
+import com.movtery.zalithlauncher.ui.theme.glass.isGlassEnabled
 import com.movtery.zalithlauncher.ui.toAndroidString
 import com.movtery.zalithlauncher.utils.computeGameDisplayLayout
 import com.movtery.zalithlauncher.utils.computeGameRenderSize
@@ -148,6 +158,9 @@ import com.movtery.zalithlauncher.viewmodel.EventViewModel
 import com.movtery.zalithlauncher.viewmodel.GamepadViewModel
 import com.movtery.zalithlauncher.viewmodel.NoteWeaverOperation
 import com.movtery.zalithlauncher.viewmodel.NoteWeaverViewModel
+import java.io.File
+import java.io.IOException
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -163,11 +176,6 @@ import kotlinx.coroutines.withContext
 import org.libsdl.app.SDLActivity
 import org.libsdl.app.SDLSurface
 import org.lwjgl.glfw.CallbackBridge
-import java.io.File
-import java.io.IOException
-import kotlin.time.Duration.Companion.milliseconds
-import android.graphics.Color as NativeColor
-import android.view.WindowInsets as AndroidWindowInsets
 
 
 private const val INTENT_RUN_GAME = "BUNDLE_RUN_GAME"
@@ -453,6 +461,11 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     /** View used to locate the layout hosting SDL's text input bridge. */
     private var gameTextureView: TextureView? = null
 
+    /** Lets the glass of the game menu show the game behind it */
+    private val gameBackdrop by lazy(LazyThreadSafetyMode.NONE) {
+        GameGlassBackdrop(lifecycleScope) { gameTextureView }
+    }
+
     // 当前可用的 SurfaceTexture 及其代次，用于取消尚未执行的旧启动尝试
     private var availableSurfaceTexture: SurfaceTexture? = null
     private var surfaceGeneration = 0L
@@ -577,54 +590,69 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
             ).show()
         }
 
+        BoosterGuard.start(this, lifecycleScope)
+
         setContent {
             ZalithLauncherTheme {
                 ObserveFullScreenSetting(RendererSettings.gameFullScreen.state)
                 //游戏内菜单切换“请求最高刷新率”后自动重应用策略
-                LaunchedEffect(RendererSettings.requestMaxRefreshRate.state) {
+                val frameLimit = RendererSettings.frameLimit.state
+                LaunchedEffect(RendererSettings.requestMaxRefreshRate.state, frameLimit) {
+                    BoosterGuard.apply()
                     applyMaxRefreshRatePolicy()
                 }
+                LaunchedEffect(
+                    GameSettings.boosterCooling.state,
+                    GameSettings.boosterBattery.state,
+                    GameSettings.boosterRest.state
+                ) {
+                    BoosterGuard.apply()
+                }
 
-                val operation by vmViewModel.operation.collectAsStateWithLifecycle()
-                Screen(operation = operation) { layout ->
-                    layout.session.handler.ComposableLayout(vmViewModel.textInputMode)
+                CompositionLocalProvider(
+                    LocalGameBackdrop provides gameBackdrop.takeIf { isGlassEnabled() }
+                ) {
+                    val operation by vmViewModel.operation.collectAsStateWithLifecycle()
+                    Screen(operation = operation) { layout ->
+                        layout.session.handler.ComposableLayout(vmViewModel.textInputMode)
 
-                    if (vmViewModel.textInputMode == TextInputMode.ENABLE) {
-                        //输入栏控制区域
-                        HidableInputLayout(
-                            onSend = { text ->
-                                vmViewModel.sendInputText(text)
+                        if (vmViewModel.textInputMode == TextInputMode.ENABLE) {
+                            //输入栏控制区域
+                            HidableInputLayout(
+                                onSend = { text ->
+                                    vmViewModel.sendInputText(text)
+                                },
+                                onBackspace = {
+                                    vmViewModel.sendBackspace()
+                                },
+                                onEnter = {
+                                    vmViewModel.sendEnder()
+                                },
+                                onClose = {
+                                    vmViewModel.textInputMode = TextInputMode.DISABLE
+                                }
+                            )
+                        }
+
+                        //鼠标变更为抓获模式时，应该关闭输入框
+                        val cursorMode by ZLBridgeStates.cursorMode.collectAsStateWithLifecycle()
+                        LaunchedEffect(cursorMode) {
+                            if (cursorMode == CURSOR_DISABLED) vmViewModel.disableInputMode()
+                        }
+
+                        val operation by vmViewModel.openFolderOperation.collectAsStateWithLifecycle()
+                        OpenFolderLayer(
+                            modifier = Modifier.fillMaxSize(),
+                            operation = operation,
+                            requestClose = {
+                                vmViewModel.clearFolder()
                             },
-                            onBackspace = {
-                                vmViewModel.sendBackspace()
-                            },
-                            onEnter = {
-                                vmViewModel.sendEnder()
-                            },
-                            onClose = {
-                                vmViewModel.textInputMode = TextInputMode.DISABLE
-                            }
+                            lifecycleScope = lifecycleScope
                         )
                     }
 
-                    //鼠标变更为抓获模式时，应该关闭输入框
-                    val cursorMode by ZLBridgeStates.cursorMode.collectAsStateWithLifecycle()
-                    LaunchedEffect(cursorMode) {
-                        if (cursorMode == CURSOR_DISABLED) vmViewModel.disableInputMode()
-                    }
-
-                    val operation by vmViewModel.openFolderOperation.collectAsStateWithLifecycle()
-                    OpenFolderLayer(
-                        modifier = Modifier.fillMaxSize(),
-                        operation = operation,
-                        requestClose = {
-                            vmViewModel.clearFolder()
-                        },
-                        lifecycleScope = lifecycleScope
-                    )
+                    NoteWeaverPanel(viewModel = noteWeaverViewModel)
                 }
-
-                NoteWeaverPanel(viewModel = noteWeaverViewModel)
             }
         }
 
@@ -755,12 +783,14 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
 
     override fun onStart() {
         super.onStart()
+        BoosterGuard.setAway(false)
         nativeWindowHovered = 1
         applyNativeWindowState()
     }
 
     override fun onStop() {
         super.onStop()
+        BoosterGuard.setAway(true)
         nativeWindowHovered = 0
         applyNativeWindowState()
     }
@@ -1029,7 +1059,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
         val display = currentDisplay() ?: return
         if (!RendererSettings.requestMaxRefreshRate.getValue()) {
             requestedRefreshRate = 0f
-            setPreferredDisplayModeId(0)
+            setPreferredDisplayModeId(lowPowerModeId(display, RendererSettings.frameLimit.getValue()))
             return
         }
         val best = maxRefreshRateMode(display)
@@ -1052,6 +1082,17 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                 mode.refreshRate > best.refreshRate
             ) mode else best
         }
+    }
+
+    /** Slowest mode of the same resolution that still shows every frame of a limited game, 0 to leave it to the system */
+    private fun lowPowerModeId(display: Display, frameLimit: Int): Int {
+        if (frameLimit <= 0) return 0
+        val current = display.mode
+        val needed = maxOf(frameLimit, 60) - 1f
+        return display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .filter { it.refreshRate >= needed }
+            .minByOrNull { it.refreshRate }?.modeId ?: 0
     }
 
     /** modeId 传 0 表示清除窗口的显示模式偏好 */
@@ -1107,6 +1148,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     }
 
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+        gameBackdrop.onGameFrame()
         captureMagnifierFrame()
     }
 
@@ -1298,6 +1340,7 @@ fun runGame(
     version: Version,
     account: Account,
 ) {
+    if (!MusicSettings.playInGame.getValue()) MusicPlayer.pause()
     startGameService(context)
     val intent = Intent(context, VMActivity::class.java).apply {
         putExtra(INTENT_RUN_GAME, true)

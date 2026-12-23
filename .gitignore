@@ -13,6 +13,7 @@ local.properties
 .store_password.txt
 .key_password.txt
 .curseforge_api.txt
+.youtube_api.txt
 LWJGL/build/
 LWJGL/*/build/
 /legal-docs

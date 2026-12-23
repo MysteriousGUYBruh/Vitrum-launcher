@@ -59,7 +59,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -80,6 +79,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
@@ -118,7 +118,9 @@ import com.movtery.zalithlauncher.game.account.AccountType
 import com.movtery.zalithlauncher.game.account.AccountsManager
 import com.movtery.zalithlauncher.game.account.accountErrorText
 import com.movtery.zalithlauncher.game.account.accountUUID
+import com.movtery.zalithlauncher.game.account.auth_server.ElyByServer
 import com.movtery.zalithlauncher.game.account.auth_server.data.AuthServer
+import com.movtery.zalithlauncher.game.account.auth_server.isElyBy
 import com.movtery.zalithlauncher.game.account.auth_server.models.AuthResult
 import com.movtery.zalithlauncher.game.account.getAccountTypeName
 import com.movtery.zalithlauncher.game.account.getUUIDFromUserName
@@ -139,6 +141,8 @@ import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.ui.components.AppDialog
 import com.movtery.zalithlauncher.ui.components.BaseIconTextButton
 import com.movtery.zalithlauncher.ui.components.ButtonPosition
+import com.movtery.zalithlauncher.ui.components.DialogSurface
+import com.movtery.zalithlauncher.ui.components.DropdownMenu
 import com.movtery.zalithlauncher.ui.components.IconTextButton
 import com.movtery.zalithlauncher.ui.components.ImePanContainer
 import com.movtery.zalithlauncher.ui.components.MarqueeText
@@ -156,18 +160,19 @@ import com.movtery.zalithlauncher.ui.components.verticalScrollWithBar
 import com.movtery.zalithlauncher.ui.screens.content.elements.ChangeSkin.SkinModel
 import com.movtery.zalithlauncher.ui.screens.main.control_editor.InfoLayoutTextItem
 import com.movtery.zalithlauncher.ui.theme.cardColor
+import com.movtery.zalithlauncher.ui.theme.glass.glassTileRim
 import com.movtery.zalithlauncher.ui.theme.itemColor
 import com.movtery.zalithlauncher.ui.theme.onCardColor
 import com.movtery.zalithlauncher.ui.theme.onItemColor
 import com.movtery.zalithlauncher.utils.animation.getAnimateTween
 import com.movtery.zalithlauncher.utils.logging.Logger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.regex.Pattern
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val TAG = "AccountElements"
 
@@ -446,7 +451,11 @@ fun LoginMenuDialog(
     onAuthServerLogin: (server: AuthServer) -> Unit,
     onAddAuthServer: () -> Unit,
     onDeleteAuthServer: (server: AuthServer) -> Unit,
+    microsoftAvailable: Boolean = BuildKeys.OAUTH_CLIENT_ID.isNotBlank(),
 ) {
+    //Ely.by is built in, a copy added by hand would only show it twice
+    val customServers = remember(authServers) { authServers.filterNot { isElyBy(it.baseUrl) } }
+
     AppDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -459,7 +468,7 @@ fun LoginMenuDialog(
                 .fillMaxWidth(0.6f),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .padding(all = 6.dp)
                     .fillMaxWidth()
@@ -486,23 +495,32 @@ fun LoginMenuDialog(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             //微软登录
+                            if (microsoftAvailable) {
+                                LoginItem(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    title = stringResource(R.string.account_type_microsoft),
+                                    onClick = {
+                                        onMicrosoftLogin()
+                                        onDismissRequest()
+                                    }
+                                )
+                            }
+                            //Ely.by
                             LoginItem(
                                 modifier = Modifier.fillMaxWidth(),
-                                title = stringResource(R.string.account_type_microsoft),
+                                title = ElyByServer.serverName,
                                 onClick = {
-                                    onMicrosoftLogin()
+                                    onAuthServerLogin(ElyByServer)
                                     onDismissRequest()
                                 }
                             )
-                            //离线登录
-                            LoginItem(
-                                modifier = Modifier.fillMaxWidth(),
-                                title = stringResource(R.string.account_type_local),
-                                onClick = {
-                                    onLocalLogin()
-                                    onDismissRequest()
-                                }
-                            )
+                            if (!microsoftAvailable) {
+                                UnavailableLoginItem(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    title = stringResource(R.string.account_type_microsoft),
+                                    reason = stringResource(R.string.account_microsoft_unavailable)
+                                )
+                            }
                         }
 
                         LazyColumn(
@@ -528,7 +546,19 @@ fun LoginMenuDialog(
                                 )
                             }
 
-                            items(authServers) { server ->
+                            item {
+                                //离线登录
+                                LoginItem(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    title = stringResource(R.string.account_type_local),
+                                    onClick = {
+                                        onLocalLogin()
+                                        onDismissRequest()
+                                    }
+                                )
+                            }
+
+                            items(customServers) { server ->
                                 LoginItem(
                                     title = server.serverName,
                                     icon = {
@@ -603,6 +633,50 @@ fun LoginItem(
         icon = icon,
         onClick = onClick
     )
+}
+
+/** A way to sign in that is turned off, with the reason for it */
+@Composable
+private fun UnavailableLoginItem(
+    title: String,
+    reason: String,
+    modifier: Modifier = Modifier
+) {
+    val shape = MaterialTheme.shapes.large
+    Surface(
+        modifier = modifier.glassTileRim(shape),
+        shape = shape,
+        color = cardColor(false),
+        contentColor = onCardColor()
+    ) {
+        Column(
+            modifier = Modifier.padding(all = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(0.5f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    modifier = Modifier.weight(1f),
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Icon(
+                    modifier = Modifier.size(22.dp),
+                    painter = painterResource(R.drawable.ic_block_outlined),
+                    contentDescription = null
+                )
+            }
+            Text(
+                modifier = Modifier.alpha(0.85f),
+                text = reason,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
 }
 
 @Preview(showBackground = true, widthDp = 400, heightDp = 120)
@@ -709,7 +783,7 @@ fun MicrosoftLoginMethodDialog(
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .padding(all = 6.dp)
                     .heightIn(max = (maxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight()))
@@ -819,7 +893,7 @@ fun LocalLoginDialog(
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .padding(all = 6.dp)
                     .heightIn(max = (maxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight()))
@@ -1028,14 +1102,16 @@ fun OtherServerLoginDialog(
     server: AuthServer,
     onRegisterClick: (url: String) -> Unit = {},
     onDismissRequest: () -> Unit = {},
-    onConfirm: (email: String, password: String) -> Unit = { _, _ -> }
+    onConfirm: (email: String, password: String, twoFactorCode: String) -> Unit = { _, _, _ -> }
 ) {
+    val hasTwoFactor = isElyBy(server.baseUrl)
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var twoFactorCode by rememberSaveable { mutableStateOf("") }
 
     val confirmAction = { //确认操作
         if (email.isNotEmpty() && password.isNotEmpty()) {
-            onConfirm(email, password)
+            onConfirm(email, password, twoFactorCode)
         }
     }
 
@@ -1049,7 +1125,7 @@ fun OtherServerLoginDialog(
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .padding(all = 6.dp)
                     .heightIn(max = (maxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight()))
@@ -1079,6 +1155,7 @@ fun OtherServerLoginDialog(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         val passwordFocus = remember { FocusRequester() }
+                        val codeFocus = remember { FocusRequester() }
                         val focusManager = LocalFocusManager.current
 
                         SingleLineTextCheck(
@@ -1138,6 +1215,9 @@ fun OtherServerLoginDialog(
                             },
                             colors = TextFieldDefaults.colors(
                                 unfocusedContainerColor = Transparent,
+                                focusedContainerColor = Transparent,
+                                disabledContainerColor = Transparent,
+                                errorContainerColor = Transparent,
                             ),
                             trailingIcon = {
                                 IconButton(onClick = { showPassword = !showPassword }) {
@@ -1159,10 +1239,11 @@ fun OtherServerLoginDialog(
                                 }
                             },
                             keyboardOptions = KeyboardOptions.Default.copy(
-                                imeAction = ImeAction.Done,
+                                imeAction = if (hasTwoFactor) ImeAction.Next else ImeAction.Done,
                                 keyboardType = KeyboardType.Password
                             ),
                             keyboardActions = KeyboardActions(
+                                onNext = { codeFocus.requestFocus() },
                                 onDone = {
                                     //用户按下返回，甚至可以在这里直接进行登陆
                                     focusManager.clearFocus(true)
@@ -1172,6 +1253,18 @@ fun OtherServerLoginDialog(
                             singleLine = true,
                             shape = MaterialTheme.shapes.large
                         )
+                        if (hasTwoFactor) {
+                            Spacer(modifier = Modifier.size(8.dp))
+                            TwoFactorCodeField(
+                                modifier = Modifier.focusRequester(codeFocus),
+                                code = twoFactorCode,
+                                onCodeChange = { twoFactorCode = it },
+                                onDone = {
+                                    focusManager.clearFocus(true)
+                                    confirmAction()
+                                }
+                            )
+                        }
                         if (!server.register.isNullOrEmpty()) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1213,6 +1306,32 @@ fun OtherServerLoginDialog(
     }
 }
 
+/** Optional code of accounts with two-factor authentication, see [ElyByServer] */
+@Composable
+private fun TwoFactorCodeField(
+    code: String,
+    onCodeChange: (String) -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    OwnOutlinedTextField(
+        modifier = modifier.fillMaxWidth(),
+        value = code,
+        onValueChange = { value -> onCodeChange(value.filter { it.isDigit() }.take(8)) },
+        enabled = enabled,
+        label = { Text(text = stringResource(R.string.account_label_two_factor)) },
+        supportingText = { Text(text = stringResource(R.string.account_supporting_two_factor)) },
+        keyboardOptions = KeyboardOptions.Default.copy(
+            imeAction = ImeAction.Done,
+            keyboardType = KeyboardType.Number
+        ),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        singleLine = true,
+        shape = MaterialTheme.shapes.large
+    )
+}
+
 @Composable
 fun MicrosoftReloginDialog(
     onDismissRequest: () -> Unit,
@@ -1236,9 +1355,10 @@ fun OtherAccountReloginDialog(
     logging: Boolean,
     error: Throwable?,
     onDismissRequest: () -> Unit,
-    onConfirm: (password: String) -> Unit
+    onConfirm: (password: String, twoFactorCode: String) -> Unit
 ) {
     var password by rememberSaveable { mutableStateOf("") }
+    var twoFactorCode by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
 
     AppDialog(
@@ -1251,7 +1371,7 @@ fun OtherAccountReloginDialog(
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .padding(all = 6.dp)
                     .heightIn(max = (maxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight()))
@@ -1291,6 +1411,9 @@ fun OtherAccountReloginDialog(
                         },
                         colors = TextFieldDefaults.colors(
                             unfocusedContainerColor = Transparent,
+                            focusedContainerColor = Transparent,
+                            disabledContainerColor = Transparent,
+                            errorContainerColor = Transparent,
                         ),
                         trailingIcon = {
                             IconButton(onClick = { showPassword = !showPassword }) {
@@ -1312,12 +1435,24 @@ fun OtherAccountReloginDialog(
                         ),
                         keyboardActions = KeyboardActions(
                             onDone = {
-                                if (password.isNotEmpty() && !logging) onConfirm(password)
+                                if (password.isNotEmpty() && !logging) onConfirm(password, twoFactorCode)
                             }
                         ),
                         singleLine = true,
                         shape = MaterialTheme.shapes.large
                     )
+
+                    if (isElyBy(account.otherBaseUrl)) {
+                        Spacer(modifier = Modifier.size(8.dp))
+                        TwoFactorCodeField(
+                            code = twoFactorCode,
+                            onCodeChange = { twoFactorCode = it },
+                            onDone = {
+                                if (password.isNotEmpty() && !logging) onConfirm(password, twoFactorCode)
+                            },
+                            enabled = !logging
+                        )
+                    }
 
                     error?.let { th ->
                         Spacer(modifier = Modifier.size(8.dp))
@@ -1345,7 +1480,7 @@ fun OtherAccountReloginDialog(
                         Button(
                             modifier = Modifier.weight(1f),
                             enabled = !logging && password.isNotEmpty(),
-                            onClick = { onConfirm(password) }
+                            onClick = { onConfirm(password, twoFactorCode) }
                         ) {
                             MarqueeText(text = stringResource(R.string.account_relogin))
                         }
@@ -1506,7 +1641,7 @@ fun ChangeSkinDialog(
                 .fillMaxWidth(0.6f),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .padding(all = 6.dp)
                     .heightIn(max = (maxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight())),

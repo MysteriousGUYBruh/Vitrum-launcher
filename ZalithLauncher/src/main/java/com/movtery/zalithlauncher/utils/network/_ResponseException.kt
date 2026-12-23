@@ -1,12 +1,17 @@
 package com.movtery.zalithlauncher.utils.network
 
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.curseForgeApiKey
+import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.isCurseForgeKeyProblem
 import com.movtery.zalithlauncher.ui.AndroidStringText
 import com.movtery.zalithlauncher.ui.androidText
 import io.ktor.client.plugins.ResponseException
 import io.ktor.http.HttpStatusCode
 
 fun ResponseException.toLocal(): AndroidStringText {
+    if (isCurseForgeKeyProblem()) return androidText(
+        if (curseForgeApiKey().isEmpty()) R.string.curseforge_key_missing else R.string.curseforge_key_refused
+    )
     val statusCode = response.status
     val codeString = statusCode.value.toString()
     val textRes = when (statusCode) {

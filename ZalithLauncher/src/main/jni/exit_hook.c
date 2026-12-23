@@ -43,6 +43,18 @@ static void custom_atexit() {
     nominal_exit(0, false);
 }
 
+// The web view brings a whole browser with it. The hooks below are for the game and its libraries only,
+// patching the browser as well while it loads next to a running game can bring both down
+static void ignore_web_view(void* bytehook_handle) {
+    int (*add_ignore)(const char *caller_path_name) = dlsym(bytehook_handle, "bytehook_add_ignore");
+    if(add_ignore == NULL) return;
+    static const char* libraries[] = {
+            "libwebviewchromium.so", "libwebviewchromium_loader.so", "libwebviewchromium_plat_support.so",
+            "libmonochrome.so", "libmonochrome_64.so", "libchrome.so"
+    };
+    for(size_t i = 0; i < sizeof(libraries) / sizeof(libraries[0]); i++) add_ignore(libraries[i]);
+}
+
 static bool init_exit_hook() {
     void* bytehook_handle = dlopen("libbytehook.so", RTLD_NOW);
     if(bytehook_handle == NULL) {
@@ -61,6 +73,7 @@ static bool init_exit_hook() {
     }
     int bhook_status = bytehook_init_p(BYTEHOOK_MODE_AUTOMATIC, false);
     if(bhook_status == BYTEHOOK_STATUS_CODE_OK) {
+        ignore_web_view(bytehook_handle);
         bytehook_stub_t stub = bytehook_hook_all_p(NULL, "exit", &custom_exit, NULL, NULL);
         __android_log_print(ANDROID_LOG_INFO, "exit_hook", "Successfully initialized exit hook, stub=%p", stub);
         // SDL hook 与 exit hook 在同一进程内安装；游戏 JVM 内嵌于本进程，

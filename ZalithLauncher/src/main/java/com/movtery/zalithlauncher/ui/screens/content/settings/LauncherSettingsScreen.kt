@@ -47,7 +47,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.runtime.Composable
@@ -65,6 +64,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.materialkolor.PaletteStyle
 import com.movtery.colorpicker.ColorPickerController
 import com.movtery.colorpicker.components.HueBarPicker
@@ -80,12 +80,14 @@ import com.movtery.zalithlauncher.setting.enums.BackgroundBlur
 import com.movtery.zalithlauncher.setting.enums.DarkMode
 import com.movtery.zalithlauncher.setting.enums.GlassMode
 import com.movtery.zalithlauncher.setting.enums.MirrorSourceType
+import com.movtery.zalithlauncher.setting.enums.UiStyle
 import com.movtery.zalithlauncher.setting.enums.applyLanguage
 import com.movtery.zalithlauncher.setting.unit.floatRange
 import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.ui.base.BaseScreen
 import com.movtery.zalithlauncher.ui.components.AnimatedColumn
 import com.movtery.zalithlauncher.ui.components.AppDialog
+import com.movtery.zalithlauncher.ui.components.DialogSurface
 import com.movtery.zalithlauncher.ui.components.IconTextButton
 import com.movtery.zalithlauncher.ui.components.MarqueeText
 import com.movtery.zalithlauncher.ui.components.RadioCard
@@ -101,7 +103,10 @@ import com.movtery.zalithlauncher.ui.components.verticalScrollWithBar
 import com.movtery.zalithlauncher.ui.screens.NestedNavKey
 import com.movtery.zalithlauncher.ui.screens.NormalNavKey
 import com.movtery.zalithlauncher.ui.screens.TitledNavKey
+import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.CurseForgeKeyDialog
+import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.curseForgeKeySummary
 import com.movtery.zalithlauncher.ui.screens.content.elements.DisabledAlpha
+import com.movtery.zalithlauncher.ui.screens.content.home.banner.BannerCardManager
 import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.CardPosition
 import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.EnumSettingsCard
 import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.IntSliderSettingsCard
@@ -113,6 +118,7 @@ import com.movtery.zalithlauncher.ui.systemLocaleStringResource
 import com.movtery.zalithlauncher.ui.theme.ColorThemeType
 import com.movtery.zalithlauncher.ui.theme.cardColor
 import com.movtery.zalithlauncher.ui.theme.onCardColor
+import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 import com.movtery.zalithlauncher.utils.file.shareFile
 import com.movtery.zalithlauncher.utils.file.zipDirectory
 import com.movtery.zalithlauncher.utils.isChinaMainland
@@ -165,34 +171,48 @@ fun LauncherSettingsScreen(
                         updateOperation = { customColorOperation = it }
                     )
 
-                    EnumSettingsCard(
+                    ListSettingsCard(
                         modifier = Modifier.fillMaxWidth(),
                         position = CardPosition.Top,
-                        unit = LauncherSettings.launcherColorTheme,
-                        title = stringResource(R.string.settings_launcher_color_theme_title),
-                        summary = stringResource(R.string.settings_launcher_color_theme_summary),
-                        entries = ColorThemeType.entries,
-                        getRadioEnable = { enum ->
-                            enum != ColorThemeType.DYNAMIC || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        },
-                        getRadioText = { enum ->
-                            when (enum) {
-                                ColorThemeType.DYNAMIC -> stringResource(R.string.theme_color_dynamic)
-                                ColorThemeType.EMBERMIRE -> stringResource(R.string.theme_color_embermire)
-                                ColorThemeType.VELVET_ROSE -> stringResource(R.string.theme_color_velvet_rose)
-                                ColorThemeType.MISTWAVE -> stringResource(R.string.theme_color_mistwave)
-                                ColorThemeType.GLACIER -> stringResource(R.string.theme_color_glacier)
-                                ColorThemeType.VERDANTFIELD -> stringResource(R.string.theme_color_verdant_field)
-                                ColorThemeType.URBAN_ASH -> stringResource(R.string.theme_color_urban_ash)
-                                ColorThemeType.VERDANT_DAWN -> stringResource(R.string.theme_color_verdant_dawn)
-                                ColorThemeType.CUSTOM -> stringResource(R.string.generic_custom)
-                            }
-                        },
-                        maxItemsInEachRow = 5,
-                        onRadioClick = { enum ->
-                            if (enum == ColorThemeType.CUSTOM) customColorOperation = CustomColorOperation.Dialog
-                        }
+                        unit = LauncherSettings.uiStyle,
+                        items = UiStyle.entries,
+                        title = stringResource(R.string.settings_ui_style_title),
+                        summary = stringResource(R.string.settings_ui_style_summary),
+                        getItemText = { stringResource(it.textRes) }
                     )
+
+                    //the other style brings its own colors and home screen
+                    val prism = isPrismStyle()
+                    if (!prism) {
+                        EnumSettingsCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            position = CardPosition.Middle,
+                            unit = LauncherSettings.launcherColorTheme,
+                            title = stringResource(R.string.settings_launcher_color_theme_title),
+                            summary = stringResource(R.string.settings_launcher_color_theme_summary),
+                            entries = ColorThemeType.entries,
+                            getRadioEnable = { enum ->
+                                enum != ColorThemeType.DYNAMIC || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                            },
+                            getRadioText = { enum ->
+                                when (enum) {
+                                    ColorThemeType.DYNAMIC -> stringResource(R.string.theme_color_dynamic)
+                                    ColorThemeType.EMBERMIRE -> stringResource(R.string.theme_color_embermire)
+                                    ColorThemeType.VELVET_ROSE -> stringResource(R.string.theme_color_velvet_rose)
+                                    ColorThemeType.MISTWAVE -> stringResource(R.string.theme_color_mistwave)
+                                    ColorThemeType.GLACIER -> stringResource(R.string.theme_color_glacier)
+                                    ColorThemeType.VERDANTFIELD -> stringResource(R.string.theme_color_verdant_field)
+                                    ColorThemeType.URBAN_ASH -> stringResource(R.string.theme_color_urban_ash)
+                                    ColorThemeType.VERDANT_DAWN -> stringResource(R.string.theme_color_verdant_dawn)
+                                    ColorThemeType.CUSTOM -> stringResource(R.string.generic_custom)
+                                }
+                            },
+                            maxItemsInEachRow = 5,
+                            onRadioClick = { enum ->
+                                if (enum == ColorThemeType.CUSTOM) customColorOperation = CustomColorOperation.Dialog
+                            }
+                        )
+                    }
 
                     ListSettingsCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -218,23 +238,33 @@ fun LauncherSettingsScreen(
                         }
                     )
 
-                    ListSettingsCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        position = CardPosition.Middle,
-                        unit = LauncherSettings.glassMode,
-                        items = GlassMode.entries,
-                        title = stringResource(R.string.settings_glass_title),
-                        summary = stringResource(R.string.settings_glass_summary),
-                        getItemText = { stringResource(it.textRes) }
-                    )
+                    if (!prism) {
+                        ListSettingsCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            position = CardPosition.Middle,
+                            unit = LauncherSettings.glassMode,
+                            items = GlassMode.entries,
+                            title = stringResource(R.string.settings_glass_title),
+                            summary = stringResource(
+                                if (LauncherSettings.glassAutoLite.state && LauncherSettings.glassMode.state == GlassMode.FULL) {
+                                    R.string.settings_glass_summary_auto_lite
+                                } else {
+                                    R.string.settings_glass_summary
+                                }
+                            ),
+                            getItemText = { stringResource(it.textRes) },
+                            //choosing a look again gives the full one another try
+                            onValueChange = { LauncherSettings.glassAutoLite.save(false) }
+                        )
 
-                    SwitchSettingsCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        position = CardPosition.Middle,
-                        unit = LauncherSettings.homePlayerModel,
-                        title = stringResource(R.string.settings_home_model_title),
-                        summary = stringResource(R.string.settings_home_model_summary)
-                    )
+                        SwitchSettingsCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            position = CardPosition.Middle,
+                            unit = LauncherSettings.homePlayerModel,
+                            title = stringResource(R.string.settings_home_model_title),
+                            summary = stringResource(R.string.settings_home_model_summary)
+                        )
+                    }
 
                     SwitchSettingsCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -269,6 +299,16 @@ fun LauncherSettingsScreen(
                             CustomBackground(
                                 modifier = Modifier.fillMaxWidth(),
                                 backgroundViewModel = backgroundViewModel,
+                                submitError = submitError
+                            )
+                        }
+
+                        SettingsCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            position = CardPosition.Middle
+                        ) {
+                            HomeBanner(
+                                modifier = Modifier.fillMaxWidth(),
                                 submitError = submitError
                             )
                         }
@@ -404,13 +444,19 @@ fun LauncherSettingsScreen(
                         )
                     }
 
+                    var showKeyDialog by remember { mutableStateOf(false) }
+                    if (showKeyDialog) CurseForgeKeyDialog(onDismissRequest = { showKeyDialog = false })
+                    SettingsCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        position = if (isChinaMainland) CardPosition.Middle else CardPosition.Top,
+                        title = stringResource(R.string.curseforge_key_title),
+                        summary = curseForgeKeySummary(),
+                        onClick = { showKeyDialog = true }
+                    )
+
                     IntSliderSettingsCard(
                         modifier = Modifier.fillMaxWidth(),
-                        position = if (isChinaMainland) {
-                            CardPosition.Middle
-                        } else {
-                            CardPosition.Top
-                        },
+                        position = CardPosition.Middle,
                         unit = LauncherSettings.launcherLogRetentionDays,
                         title = stringResource(R.string.settings_launcher_log_retention_days_title),
                         summary = stringResource(R.string.settings_launcher_log_retention_days_summary),
@@ -539,7 +585,7 @@ private fun CustomThemeDialog(
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .padding(all = 16.dp)
                     .heightIn(max = (maxHeight - 32.dp).coerceAtMost(rememberDialogMaxHeight()))
@@ -725,6 +771,68 @@ private fun CustomThemeDialog(
                 }
             }
         )
+    }
+}
+
+/** Picture card on the home page */
+@Composable
+private fun HomeBanner(
+    submitError: (ErrorViewModel.ThrowableMessage) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val banner by BannerCardManager.banner.collectAsStateWithLifecycle()
+    val importErrorText = stringResource(R.string.error_import_image)
+    val filePicker = rememberLauncherForActivityResult(
+        contract = MediaPickerContract(allowImages = true, allowVideos = false, allowMultiple = false)
+    ) { result ->
+        if (result != null) {
+            TaskSystem.submitTask(
+                Task.runTask(
+                    dispatcher = Dispatchers.IO,
+                    task = { task ->
+                        task.updateMessage(androidText(R.string.settings_launcher_banner_importing))
+                        BannerCardManager.import(context, result[0])
+                    },
+                    onError = { th ->
+                        submitError(
+                            ErrorViewModel.ThrowableMessage(
+                                title = androidText(importErrorText),
+                                message = androidText(th.getMessageOrToString())
+                            )
+                        )
+                    }
+                )
+            )
+        }
+    }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clickable { filePicker.launch(Unit) }
+                .padding(all = 16.dp),
+        ) {
+            TitleAndSummary(
+                title = stringResource(R.string.settings_launcher_banner_title),
+                summary = stringResource(R.string.settings_launcher_banner_summary),
+            )
+        }
+        AnimatedVisibility(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            visible = banner != null
+        ) {
+            IconTextButton(
+                painter = painterResource(R.drawable.ic_delete_outlined),
+                text = stringResource(R.string.generic_delete),
+                onClick = BannerCardManager::delete
+            )
+        }
     }
 }
 

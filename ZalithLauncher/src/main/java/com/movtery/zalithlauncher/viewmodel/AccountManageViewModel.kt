@@ -151,7 +151,8 @@ sealed interface AccountManageIntent {
     data class LoginWithOtherServer(
         val server: AuthServer,
         val email: String,
-        val pass: String
+        val pass: String,
+        val twoFactorCode: String = ""
     ) : AccountManageIntent
 
     /** 添加新的 Yggdrasil 验证服务器 */
@@ -169,7 +170,8 @@ sealed interface AccountManageIntent {
     /** 凭据失效后，使用新密码重新登录外置账号 */
     data class ReloginOtherAccount(
         val account: Account,
-        val password: String
+        val password: String,
+        val twoFactorCode: String = ""
     ) : AccountManageIntent
 
     /** 将账号皮肤重置为默认状态 */
@@ -731,7 +733,7 @@ class AccountManageViewModel @AssistedInject constructor(
             AccountsManager.suspendSaveAccount(account)
         }, onFailed = {
             onIntent(AccountManageIntent.UpdateOtherLoginOp(OtherLoginOperation.OnFailed(it)))
-        }).createNewAccount(context) { profiles, select ->
+        }, twoFactorCode = intent.twoFactorCode).createNewAccount(context) { profiles, select ->
             onIntent(
                 AccountManageIntent.UpdateOtherLoginOp(
                     OtherLoginOperation.SelectRole(profiles, select)
@@ -781,6 +783,7 @@ class AccountManageViewModel @AssistedInject constructor(
             serverName = account.accountType!!,
             email = account.otherAccount!!,
             password = intent.password,
+            twoFactorCode = intent.twoFactorCode,
             onSuccess = { acc, task ->
                 task.updateMessage(androidText(R.string.account_logging_in_saving))
                 acc.downloadYggdrasil()

@@ -57,7 +57,7 @@ private const val TAG = "BackgroundGlassBlur"
 private const val STATIC_SAMPLING_MAX_DIM = 512
 private const val STATIC_MAX_SAMPLED_BLUR_RADIUS = 24f
 
-internal data class BlurredBackgroundFrame(
+data class BlurredBackgroundFrame(
     val image: ImageBitmap,
     val whiteOverlayApplied: Boolean
 )

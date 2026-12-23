@@ -63,6 +63,31 @@ object GameSettings : SettingsRegistry() {
     val performanceProfile = enumSetting("performanceProfile", PerformanceProfile.BALANCED)
 
     /**
+     * The player's own values while a booster mode is active, see [com.movtery.zalithlauncher.game.booster.BoosterMode]
+     */
+    val boosterCustom = stringSetting("boosterCustom", "")
+
+    /**
+     * Clean memory right before a game starts
+     */
+    val cleanMemoryOnLaunch = boolSetting("cleanMemoryOnLaunch", false)
+
+    /** Fewer frames while the phone is hot, see [com.movtery.zalithlauncher.game.booster.BoosterGuard] */
+    val boosterCooling = boolSetting("boosterCooling", false)
+
+    /** Fewer frames while the battery is nearly empty */
+    val boosterBattery = boolSetting("boosterBattery", false)
+
+    /** Hardly any frames while the game is not on the screen */
+    val boosterRest = boolSetting("boosterRest", true)
+
+    /** Clean memory during a game as soon as it gets short */
+    val boosterAutoClean = boolSetting("boosterAutoClean", false)
+
+    /** Turn down Minecraft's own graphics when a game starts */
+    val boosterLightGraphics = boolSetting("boosterLightGraphics", false)
+
+    /**
      * 已禁用的原生库插件列表
      */
     val disableNativeLibPlugins = stringListSetting("nativeLibPlugins", emptyList())

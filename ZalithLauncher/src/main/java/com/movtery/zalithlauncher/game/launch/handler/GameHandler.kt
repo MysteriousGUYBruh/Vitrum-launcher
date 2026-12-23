@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import com.movtery.inputmap.keycodes.LwjglGlfwKeycode
 import com.movtery.zalithlauncher.bridge.ZLBridge
+import com.movtery.zalithlauncher.game.booster.applyLightGraphics
 import com.movtery.zalithlauncher.game.control.ControlManager
 import com.movtery.zalithlauncher.game.input.EfficientAndroidLWJGLKeycode
 import com.movtery.zalithlauncher.game.input.LWJGLCharSender
@@ -128,6 +129,7 @@ class GameHandler(
             }
 
             loadLanguage(version.getVersionInfo()!!.minecraftVersion)
+            applyLightGraphics(version.getGameDir())
             save()
         }
 

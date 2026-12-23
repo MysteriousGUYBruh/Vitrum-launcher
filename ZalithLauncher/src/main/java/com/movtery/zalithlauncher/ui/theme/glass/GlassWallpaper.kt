@@ -42,6 +42,7 @@ import androidx.core.graphics.createBitmap
 import com.movtery.zalithlauncher.setting.LauncherSettings
 import com.movtery.zalithlauncher.setting.enums.GlassMode
 import com.movtery.zalithlauncher.setting.enums.isLauncherInDarkTheme
+import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 import com.movtery.zalithlauncher.viewmodel.BackgroundViewModel
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,7 @@ private const val WALLPAPER_WIDTH = 1280
 private const val WALLPAPER_HEIGHT = 640
 
 /** Bump when the drawing below changes, so old files are replaced */
-private const val WALLPAPER_REVISION = 1
+private const val WALLPAPER_REVISION = 2
 private const val WALLPAPER_PREFIX = "glass_"
 
 internal data class GlassWallpaperSpec(
@@ -76,7 +77,7 @@ internal fun findGlassWallpaper(dir: File?): File? =
  */
 @Composable
 fun SyncGlassWallpaper(viewModel: BackgroundViewModel) {
-    if (LauncherSettings.glassMode.state == GlassMode.OFF) return
+    if (LauncherSettings.glassMode.state == GlassMode.OFF || isPrismStyle()) return
     val scheme = MaterialTheme.colorScheme
     val spec = GlassWallpaperSpec(
         base = scheme.surface.toArgb(),
@@ -139,11 +140,10 @@ internal fun drawGlassWallpaper(spec: GlassWallpaperSpec): Bitmap {
 
     val ribbon = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = height * 0.10f
-        maskFilter = BlurMaskFilter(6f, BlurMaskFilter.Blur.NORMAL)
+        maskFilter = BlurMaskFilter(3f, BlurMaskFilter.Blur.NORMAL)
     }
     val path = Path()
-    listOf(0.30f to b, 0.52f to a, 0.74f to c).forEach { (y, color) ->
+    fun ribbon(y: Float, color: Int, thickness: Float, alpha: Int) {
         path.rewind()
         path.moveTo(-0.05f * width, height * (y + 0.18f))
         path.cubicTo(
@@ -151,9 +151,17 @@ internal fun drawGlassWallpaper(spec: GlassWallpaperSpec): Bitmap {
             0.60f * width, height * (y + 0.45f),
             1.05f * width, height * (y - 0.12f)
         )
-        ribbon.color = ColorUtils.setAlphaComponent(color, 90)
+        ribbon.color = ColorUtils.setAlphaComponent(color, alpha)
+        ribbon.strokeWidth = height * thickness
         canvas.drawPath(path, ribbon)
     }
+    //wide and narrow ones, the glass needs edges to bend
+    ribbon(0.18f, c, 0.05f, 105)
+    ribbon(0.30f, b, 0.11f, 125)
+    ribbon(0.46f, c, 0.035f, 95)
+    ribbon(0.56f, a, 0.12f, 125)
+    ribbon(0.70f, b, 0.05f, 105)
+    ribbon(0.82f, c, 0.12f, 125)
     return bitmap
 }
 

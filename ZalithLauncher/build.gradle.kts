@@ -308,6 +308,9 @@ android {
         buildConfig = true
         prefab = true
     }
+    //GameVersionNumber reads its list of versions from the APK, unit tests need it on their classpath
+    sourceSets.getByName("test").resources.srcDir(layout.buildDirectory.dir("testAssets").get().asFile)
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -414,6 +417,7 @@ buildKeys {
     string("LAUNCHER_SHORT_NAME", launcherShortName, true)
     string("URL_HOME", launcherUrl, true)
     string("CURSEFORGE_API", getKeyFromLocal("CURSEFORGE_API_KEY", ".curseforge_api.txt", defaultCurseForgeApiKey), true)
+    string("YOUTUBE_API", getKeyFromLocal("YOUTUBE_API_KEY", ".youtube_api.txt"), true)
     string("BUILD_ARCH", projectArch)
 }
 
@@ -435,6 +439,8 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.exoplayer.hls)
+    implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.webkit)
@@ -514,3 +520,9 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
 }
+
+val testAssets by tasks.registering(Sync::class) {
+    from("src/main/assets/game") { into("assets/game") }
+    into(layout.buildDirectory.dir("testAssets"))
+}
+tasks.matching { it.name.endsWith("UnitTestJavaRes") }.configureEach { dependsOn(testAssets) }

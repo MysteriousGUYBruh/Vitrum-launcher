@@ -24,14 +24,17 @@ import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.movtery.zalithlauncher.ui.base.FullScreenAppCompatActivity
+import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
 
 private fun DialogProperties.toFullSpanProperties(): DialogProperties = DialogProperties(
     dismissOnBackPress = dismissOnBackPress,
@@ -76,23 +79,28 @@ fun AppAlertDialog(
     tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
     properties: DialogProperties = DialogProperties()
 ) {
+    val glass = isGlassActive()
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
             DialogFullScreenEffect()
             confirmButton()
         },
-        modifier = modifier,
+        modifier = if (glass) {
+            modifier
+                .clip(shape)
+                .overlayGlass(containerColor, shape)
+        } else modifier,
         dismissButton = dismissButton,
         icon = icon,
         title = title,
         text = text,
         shape = shape,
-        containerColor = containerColor,
+        containerColor = if (glass) Color.Transparent else containerColor,
         iconContentColor = iconContentColor,
         titleContentColor = titleContentColor,
         textContentColor = textContentColor,
-        tonalElevation = tonalElevation,
+        tonalElevation = if (glass) 0.dp else tonalElevation,
         properties = properties.toFullSpanProperties()
     )
 }

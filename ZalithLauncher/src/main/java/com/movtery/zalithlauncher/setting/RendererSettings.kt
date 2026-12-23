@@ -18,6 +18,7 @@
 
 package com.movtery.zalithlauncher.setting
 
+import com.movtery.zalithlauncher.game.renderer.renderers.MOBILE_GLUES_ID
 import com.movtery.zalithlauncher.game.version.installed.GraphicsApi
 import com.movtery.zalithlauncher.setting.enums.ResolutionRule
 
@@ -25,7 +26,7 @@ object RendererSettings : SettingsRegistry() {
     /**
      * 全局渲染器
      */
-    val renderer = stringSetting("renderer", "")
+    val renderer = stringSetting("renderer", MOBILE_GLUES_ID)
 
     /**
      * 为渲染器插件叠加 SFPEW 兼容层
@@ -81,6 +82,11 @@ object RendererSettings : SettingsRegistry() {
      * 游戏运行时请求系统切换到同分辨率最高刷新率档位（关闭则回落系统自适应刷新）
      */
     val requestMaxRefreshRate = boolSetting("requestMaxRefreshRate", true)
+
+    /**
+     * Highest frame rate of the game, 0 for no limit
+     */
+    val frameLimit = intSetting("frameLimit", 0, 0..240)
 
     /**
      * 使用系统的 Vulkan 驱动

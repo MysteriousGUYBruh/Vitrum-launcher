@@ -535,13 +535,14 @@ private fun OtherLoginOperation(
                         )
                     )
                 },
-                onConfirm = { email, password ->
+                onConfirm = { email, password, twoFactorCode ->
                     actions.onIntent(AccountManageIntent.UpdateOtherLoginOp(OtherLoginOperation.None))
                     actions.onIntent(
                         AccountManageIntent.LoginWithOtherServer(
                             operation.server,
                             email,
-                            password
+                            password,
+                            twoFactorCode
                         )
                     )
                 }
@@ -850,7 +851,7 @@ private fun AccountOperation(
                     onDismissRequest = {
                         actions.onIntent(AccountManageIntent.UpdateAccountOp(AccountOperation.None))
                     },
-                    onConfirm = { password ->
+                    onConfirm = { password, twoFactorCode ->
                         actions.onIntent(
                             AccountManageIntent.UpdateAccountOp(
                                 AccountOperation.OnRelogin(operation.account, logging = true)
@@ -859,7 +860,8 @@ private fun AccountOperation(
                         actions.onIntent(
                             AccountManageIntent.ReloginOtherAccount(
                                 account = operation.account,
-                                password = password
+                                password = password,
+                                twoFactorCode = twoFactorCode
                             )
                         )
                     }

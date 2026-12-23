@@ -69,6 +69,7 @@ import com.movtery.cardgrid.ui.CardGridAutoScroll
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.setting.LauncherSettings
 import com.movtery.zalithlauncher.ui.screens.content.elements.backgroundGlass
+import com.movtery.zalithlauncher.ui.screens.content.home.banner.BannerCardManager
 import com.movtery.zalithlauncher.ui.screens.content.home.server.ServerCardManager
 import com.movtery.zalithlauncher.ui.screens.content.home.server.ServerCardSettingsHost
 import com.movtery.zalithlauncher.ui.screens.content.home.version.VersionCardManager
@@ -102,7 +103,9 @@ fun HomeGrid(
         val snapshot = HomeGridStore.load()
         state.seed(
             types = HomeCards.userCardTypes,
-            seeds = snapshot?.cards?.map { entry ->
+            seeds = snapshot?.cards?.filter { entry ->
+                entry.type != HomeCards.BANNER_CARD_TYPE_ID || BannerCardManager.banner.value != null
+            }?.map { entry ->
                 CardSeed(
                     id = entry.id,
                     typeId = entry.type,
@@ -134,6 +137,7 @@ fun HomeGrid(
         state.onCardRemoved = { cardId ->
             VersionCardManager.removeCard(cardId)
             ServerCardManager.removeCard(cardId)
+            if (cardId == BannerCardManager.CARD_ID) BannerCardManager.delete()
         }
     }
 
@@ -156,6 +160,14 @@ fun HomeGrid(
                     state.addCard(HomeCards.serverCardType(), cardState.record.cardId)
                 }
             }
+        }
+    }
+
+    // The banner comes and goes with its picture
+    LaunchedEffect(Unit) {
+        BannerCardManager.banner.collect { banner ->
+            if (banner == null) state.removeCard(BannerCardManager.CARD_ID)
+            else state.addCard(HomeCards.bannerCardType(), BannerCardManager.CARD_ID)
         }
     }
 

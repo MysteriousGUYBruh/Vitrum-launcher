@@ -41,6 +41,10 @@ import com.materialkolor.dynamicColorScheme
 import com.movtery.zalithlauncher.setting.LauncherSettings
 import com.movtery.zalithlauncher.setting.enums.isLauncherInDarkTheme
 import com.movtery.zalithlauncher.ui.theme.components.activeMaskView
+import com.movtery.zalithlauncher.ui.theme.prism.PrismDark
+import com.movtery.zalithlauncher.ui.theme.prism.PrismLight
+import com.movtery.zalithlauncher.ui.theme.prism.PrismShapes
+import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 import com.movtery.zalithlauncher.utils.festival.Festival
 import com.movtery.zalithlauncher.utils.festival.LocalFestivals
 import com.movtery.zalithlauncher.viewmodel.BackgroundViewModel
@@ -617,8 +621,12 @@ fun ZalithLauncherTheme(
 
     val context = LocalContext.current
 
-    val targetColorScheme = remember(darkTheme, dynamicColor, colorTheme, customColor, customPaletteStyle) {
+    val prism = isPrismStyle()
+
+    val targetColorScheme = remember(darkTheme, dynamicColor, colorTheme, customColor, customPaletteStyle, prism) {
         when {
+            prism -> if (darkTheme) PrismDark else PrismLight
+
             dynamicColor && colorTheme == ColorThemeType.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }
@@ -676,7 +684,8 @@ fun ZalithLauncherTheme(
     }
 
     CompositionLocalProvider(
-        LocalBackgroundViewModel provides backgroundViewModel,
+        //without a background there is no glass and no transparency either
+        LocalBackgroundViewModel provides backgroundViewModel.takeIf { !prism },
         LocalFestivals provides festivals,
         LocalOverscrollFactory provides MiuixOverscrollFactory,
     ) {
@@ -684,6 +693,7 @@ fun ZalithLauncherTheme(
             colorScheme = currentDisplayScheme,
             motionScheme = MotionScheme.expressive(),
             typography = AppTypography,
+            shapes = if (prism) PrismShapes else null,
             content = content
         )
     }

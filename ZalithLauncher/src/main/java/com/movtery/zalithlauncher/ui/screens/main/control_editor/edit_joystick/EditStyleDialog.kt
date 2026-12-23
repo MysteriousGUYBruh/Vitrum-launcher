@@ -63,6 +63,7 @@ import com.movtery.layer_controller.observable.ObservableJoystickStyle
 import com.movtery.layer_controller.observable.ObservableJoystickStyleConfig
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.setting.unit.toFloatRange
+import com.movtery.zalithlauncher.ui.components.DialogSurface
 import com.movtery.zalithlauncher.ui.components.MarqueeText
 import com.movtery.zalithlauncher.ui.components.OwnOutlinedTextField
 import com.movtery.zalithlauncher.ui.components.SingleLineTextCheck
@@ -128,7 +129,7 @@ fun EditJoystickStyleDialog(
             }
 
             if (style != null) {
-                Surface(
+                DialogSurface(
                     modifier = Modifier
                         .fillMaxWidth(0.8f)
                         .fillMaxHeight()

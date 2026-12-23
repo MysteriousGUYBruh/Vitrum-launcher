@@ -19,11 +19,21 @@
 package com.movtery.zalithlauncher.ui.screens.content.elements
 
 import android.graphics.Matrix
+import android.graphics.RectF
 import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
@@ -51,6 +61,8 @@ import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireDensity
+import androidx.compose.ui.node.requireLayoutDirection
 import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -60,20 +72,25 @@ import androidx.core.graphics.withSave
 import com.movtery.zalithlauncher.setting.LauncherSettings
 import com.movtery.zalithlauncher.setting.enums.BackgroundBlur
 import com.movtery.zalithlauncher.setting.enums.GlassMode
+import com.movtery.zalithlauncher.ui.theme.glass.GlassBackdrop
 import com.movtery.zalithlauncher.ui.theme.glass.LiquidGlassRenderer
+import com.movtery.zalithlauncher.ui.theme.glass.currentGlassBackdrop
+import com.movtery.zalithlauncher.ui.theme.glass.effectiveGlassMode
 import com.movtery.zalithlauncher.ui.theme.glass.rimStrength
 import com.movtery.zalithlauncher.viewmodel.BackgroundViewModel
 import com.movtery.zalithlauncher.viewmodel.BlurSamplingPlan
+import com.movtery.zalithlauncher.viewmodel.BlurredBackgroundFrame
 import com.movtery.zalithlauncher.viewmodel.CPU_MAX_SAMPLED_BLUR_RADIUS
 import com.movtery.zalithlauncher.viewmodel.DYNAMIC_CPU_BLUR_MAX_DIMENSION
 import com.movtery.zalithlauncher.viewmodel.DYNAMIC_GPU_BLUR_MAX_DIMENSION
 import com.movtery.zalithlauncher.viewmodel.GPU_MAX_SAMPLED_BLUR_RADIUS
-import com.movtery.zalithlauncher.viewmodel.LocalBackgroundViewModel
 import com.movtery.zalithlauncher.viewmodel.calculateBlurSamplingPlan
 import com.movtery.zalithlauncher.viewmodel.whiteOverlayAlpha
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -81,6 +98,7 @@ import kotlinx.coroutines.launch
  * 背景毛玻璃效果：在元素内容下方对齐绘制启动器背景的预模糊结果
  * @param enabled 是否应用模糊效果
  * @param shape outline of the surface; lets the liquid glass look add refraction and a rim
+ * @param interactionSource presses to react to with a lens and a glow under the finger
  */
 @Composable
 fun Modifier.backgroundGlass(
@@ -88,13 +106,21 @@ fun Modifier.backgroundGlass(
     color: Color,
     enabled: Boolean = true,
     shape: Shape? = null,
+    interactionSource: InteractionSource? = null,
 ): Modifier {
-    val glassMode = LauncherSettings.glassMode.state
+    val glassMode = effectiveGlassMode()
     if (glassMode == GlassMode.OFF && LauncherSettings.backgroundBlurType.state == BackgroundBlur.Background) return this
     if (!enabled) return this
-    val background = LocalBackgroundViewModel.current?.takeIf { it.isValid } ?: return this
+    val background = currentGlassBackdrop() ?: return this
     if (blur <= 0 || LauncherSettings.launcherBackgroundOpacity.state >= 100) return this
-    return this then GlassElement(blur, color, background, glassMode, shape.takeIf { glassMode != GlassMode.OFF })
+    return this then GlassElement(
+        blur = blur,
+        color = color,
+        store = background,
+        mode = glassMode,
+        shape = shape.takeIf { glassMode != GlassMode.OFF },
+        interactionSource = interactionSource.takeIf { glassMode != GlassMode.OFF }
+    )
 }
 
 /**
@@ -137,17 +163,19 @@ internal fun Matrix.setFromComposeMatrix(source: ComposeMatrix, target: FloatArr
 private data class GlassElement(
     val blur: Int,
     val color: Color,
-    val store: BackgroundViewModel,
+    val store: GlassBackdrop,
     val mode: GlassMode,
     val shape: Shape?,
+    val interactionSource: InteractionSource?,
 ) : ModifierNodeElement<GlassNode>() {
-    override fun create() = GlassNode(blur, color, store, mode, shape)
+    override fun create() = GlassNode(blur, color, store, mode, shape, interactionSource)
 
     override fun update(node: GlassNode) {
         node.blur = blur
         node.color = color
         node.mode = mode
         node.shape = shape
+        node.interactionSource = interactionSource
     }
 }
 
@@ -157,10 +185,49 @@ private data class GlassElement(
 private class GlassNode(
     blur: Int,
     color: Color,
-    val store: BackgroundViewModel,
+    val store: GlassBackdrop,
     mode: GlassMode,
     shape: Shape?,
-) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
+    interactionSource: InteractionSource?,
+) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode,
+    CompositionLocalConsumerModifierNode {
+    var interactionSource: InteractionSource? = interactionSource
+        set(value) {
+            if (field == value) return
+            field = value
+            observePresses()
+        }
+
+    //both are only read while drawing, so a press never recomposes anything
+    private val press = Animatable(0f)
+    private var pressPosition by mutableStateOf(Offset.Zero)
+    private var pressJob: Job? = null
+
+    override fun onAttach() {
+        store.onGlassAttached()
+        observePresses()
+    }
+
+    private fun observePresses() {
+        pressJob?.cancel()
+        pressJob = null
+        val source = interactionSource
+        if (source == null || !isAttached) return
+        pressJob = coroutineScope.launch {
+            press.snapTo(0f)
+            source.interactions.filterIsInstance<PressInteraction>().collectLatest { interaction ->
+                if (interaction is PressInteraction.Press) {
+                    pressPosition = interaction.pressPosition
+                    press.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 700f))
+                } else {
+                    //a quick tap ends before the lens has grown, let it show anyway
+                    if (press.value < 0.6f) press.animateTo(0.6f, tween(70))
+                    press.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 160f))
+                }
+            }
+        }
+    }
+
     var mode: GlassMode = mode
         set(value) {
             if (field == value) return
@@ -204,34 +271,87 @@ private class GlassNode(
     private val invertedMatrix = Matrix()
     private val matrixValues = FloatArray(9)
 
+    /**
+     * The glass has a display list of its own. While scrolling it must follow the backdrop in every frame,
+     * and this way only a few rectangles are recorded again instead of the whole card with its content.
+     */
+    private var layer: GraphicsLayer? = null
+    private var layerContext: GraphicsContext? = null
+    private val drawnAt = FloatArray(9)
+    private val screenArea = RectF()
+
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         layoutCoordinates = coordinates
-        invalidateDraw()
+        val layer = layer
+        if (layer == null) {
+            invalidateDraw()
+            return
+        }
+        if (!coordinates.isAttached) return
+        updateLocalToScreen(coordinates)
+        if (matrixValues.contentEquals(drawnAt)) return
+        //cards that are scrolled out of sight catch up when they come back, which moves them again
+        val size = coordinates.size
+        screenArea.set(0f, 0f, size.width.toFloat(), size.height.toFloat())
+        androidMatrix.mapRect(screenArea)
+        val visible = store.backgroundBounds
+        if (
+            screenArea.right <= visible.left || screenArea.left >= visible.right ||
+            screenArea.bottom <= visible.top || screenArea.top >= visible.bottom
+        ) return
+        recordGlass(layer, size)
+    }
+
+    private fun recordGlass(layer: GraphicsLayer, size: IntSize) {
+        layer.record(requireDensity(), requireLayoutDirection(), size) { drawGlass() }
     }
 
     override fun onDetach() {
+        store.onGlassDetached()
         layoutCoordinates = null
+        pressJob = null
+        layer?.let { layerContext?.releaseGraphicsLayer(it) }
+        layer = null
+        layerContext = null
     }
 
     override fun ContentDrawScope.draw() {
-        drawGlass()
+        //display lists that can be replaced on their own arrived with Android 10
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val layer = layer ?: currentValueOf(LocalGraphicsContext).let { context ->
+                layerContext = context
+                context.createGraphicsLayer().also { layer = it }
+            }
+            //what is read here is observed, so a new backdrop or a press lands here again
+            recordGlass(layer, IntSize(size.width.roundToInt(), size.height.roundToInt()))
+            drawLayer(layer)
+        } else {
+            drawGlass()
+        }
         drawContent()
     }
 
-    private fun DrawScope.drawGlass() {
-        if (blur <= 0 || LauncherSettings.launcherBackgroundOpacity.flow.value >= 100) return
-        val bounds = store.backgroundBounds
-        val coordinates = layoutCoordinates
-        if (bounds.isEmpty || coordinates == null || !coordinates.isAttached) return
-
+    private fun updateLocalToScreen(coordinates: LayoutCoordinates) {
         //graphicsLayer 在内容录制后才应用变换；仅反转 Canvas matrix 会让背景再次跟随外层缩放。
         //这里使用完整的 local -> screen 矩阵，绘制时预先抵消它，使合成后的背景仍固定在屏幕上。
         localToScreen.reset()
         coordinates.transformToScreen(localToScreen)
         androidMatrix.setFromComposeMatrix(localToScreen, matrixValues)
+    }
+
+    private fun DrawScope.drawGlass() {
+        //read first: whatever returns early below must still be observed
+        val bounds = store.backgroundBounds
+        val frame = store.blurredBackgroundFrame
+        val pressAmount = press.value.coerceIn(0f, 1f)
+        val coordinates = layoutCoordinates
+        if (blur <= 0 || LauncherSettings.launcherBackgroundOpacity.flow.value >= 100) return
+        if (bounds.isEmpty || coordinates == null || !coordinates.isAttached) return
+
+        updateLocalToScreen(coordinates)
+        matrixValues.copyInto(drawnAt)
         if (!androidMatrix.invert(invertedMatrix)) return
 
-        val frame = store.blurredBackgroundFrame
         val nativeCanvas = drawContext.canvas.nativeCanvas
         val outline = updateOutline()
         if (
@@ -247,22 +367,56 @@ private class GlassNode(
                 height = size.height,
                 radii = radii,
                 density = density,
-                tint = color
+                tint = color,
+                touch = pressPosition,
+                press = pressAmount
             )
         ) return
 
+        if (frame != null && frame.whiteOverlayApplied) {
+            LiquidGlassRenderer.drawFlat(
+                canvas = nativeCanvas,
+                image = frame.image.asAndroidBitmap(),
+                screenToLocal = invertedMatrix,
+                backdropBounds = bounds,
+                width = size.width,
+                height = size.height,
+                tint = color
+            )
+        } else {
+            drawLiveBackdrop(nativeCanvas, frame, bounds)
+        }
+        if (pressAmount > 0f) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    0f to Color.White.copy(alpha = 0.14f * pressAmount),
+                    1f to Color.Transparent,
+                    center = pressPosition,
+                    radius = 96.dp.toPx()
+                )
+            )
+        }
+        if (outline != null) drawRim(outline)
+    }
+
+    /** Videos and animated pictures, whose blurred frames change all the time */
+    private fun DrawScope.drawLiveBackdrop(
+        nativeCanvas: android.graphics.Canvas,
+        frame: BlurredBackgroundFrame?,
+        bounds: Rect
+    ) {
         nativeCanvas.withSave {
             concat(invertedMatrix)
             val bitmap = frame?.image
             if (bitmap != null) {
-                this@drawGlass.drawImage(
+                this@drawLiveBackdrop.drawImage(
                     image = bitmap,
                     dstOffset = IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()),
                     dstSize = IntSize(bounds.width.roundToInt(), bounds.height.roundToInt())
                 )
             } else {
                 store.glassLayer?.let { layer ->
-                    this@drawGlass.translate(bounds.left, bounds.top) {
+                    this@drawLiveBackdrop.translate(bounds.left, bounds.top) {
                         drawLayer(layer)
                     }
                 }
@@ -276,21 +430,30 @@ private class GlassNode(
                 blendMode = BlendMode.Softlight
             )
         }
-        if (outline != null) drawRim(outline)
     }
+
+    private var rimBrush: Brush? = null
+    private var rimSize = Size.Unspecified
+    private var rimStrength = 0f
 
     /** Lite look: a hairline highlight that is brightest where the light comes from. */
     private fun DrawScope.drawRim(outline: Outline) {
         val strength = rimStrength(color)
-        drawOutline(
-            outline = outline,
-            brush = Brush.linearGradient(
+        val brush = rimBrush?.takeIf { rimSize == size && rimStrength == strength }
+            ?: Brush.linearGradient(
                 0f to Color.White.copy(alpha = 0.60f * strength),
                 0.45f to Color.White.copy(alpha = 0.14f * strength),
                 1f to Color.White.copy(alpha = 0.34f * strength),
                 start = Offset.Zero,
                 end = Offset(size.width, size.height)
-            ),
+            ).also {
+                rimBrush = it
+                rimSize = size
+                rimStrength = strength
+            }
+        drawOutline(
+            outline = outline,
+            brush = brush,
             //the surface clips the outer half
             style = Stroke(width = 2.dp.toPx())
         )

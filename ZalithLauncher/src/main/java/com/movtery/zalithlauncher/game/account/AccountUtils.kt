@@ -283,7 +283,11 @@ fun Throwable.isReloginRequired(): Boolean {
     return error is LoginError.CredentialsExpired ||
             (error is LoginError.Api &&
                     error.stage == LoginStage.AUTH_SERVER_REFRESH &&
-                    error.httpStatus == 403)
+                    error.httpStatus == 403) ||
+            //Ely.by turns down the saved password, e.g. because it now needs a two-factor code
+            (error is LoginError.Api &&
+                    error.stage == LoginStage.AUTH_SERVER_AUTHENTICATE &&
+                    error.httpStatus == 401)
 }
 
 /**

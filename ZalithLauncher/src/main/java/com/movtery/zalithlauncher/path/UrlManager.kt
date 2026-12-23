@@ -20,6 +20,8 @@ package com.movtery.zalithlauncher.path
 
 import com.movtery.zalithlauncher.BuildConfig
 import com.movtery.zalithlauncher.BuildKeys
+import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.HEADER_CURSEFORGE_KEY
+import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.curseForgeApiKey
 import com.movtery.zalithlauncher.utils.network.ResilientDns
 import com.movtery.zalithlauncher.utils.network.TLSSecurity
 import io.ktor.client.HttpClient
@@ -31,6 +33,7 @@ import io.ktor.client.request.HttpRequestPipeline
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
+import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
 import okhttp3.ConnectionPool
 import okhttp3.Interceptor
@@ -38,7 +41,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody
-import java.util.concurrent.TimeUnit
 
 val URL_USER_AGENT: String = "${BuildKeys.LAUNCHER_SHORT_NAME}/Android_${BuildConfig.VERSION_NAME}"
 val TIME_OUT = TimeUnit.SECONDS.toMillis(10L)
@@ -50,6 +52,8 @@ const val URL_MCMOD: String = "https://www.mcmod.cn/"
 const val URL_MINECRAFT_VERSION_REPOS: String = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 const val URL_MINECRAFT_ASSETS_INDEX: String = "https://launchermeta.mojang.com/v1/packages"
 const val URL_MINECRAFT_PURCHASE = "https://www.xbox.com/games/store/minecraft-java-bedrock-edition-for-pc/9nxp44l49shj"
+/** Source code of this modified version */
+const val URL_SOURCE: String = "https://github.com/MysteriousGUYBruh/Vitrum-launcher"
 const val URL_PROJECT: String = "https://github.com/ZalithLauncher/ZalithLauncher2"
 const val URL_COMMUNITY: String = "https://github.com/ZalithLauncher/ZalithLauncher2/graphs/contributors"
 const val URL_WEBLATE: String = "https://hosted.weblate.org/projects/zalithlauncher2"
@@ -77,11 +81,11 @@ private fun isCurseForgeHost(host: String): Boolean =
  */
 private val CURSEFORGE_INTERCEPTOR = Interceptor { chain ->
     val request = chain.request()
-    if (isCurseForgeHost(request.url.host)) {
-        val apiKey = BuildKeys.CURSEFORGE_API
-        if (apiKey.isNotBlank()) {
+    if (isCurseForgeHost(request.url.host) && request.header(HEADER_CURSEFORGE_KEY) == null) {
+        val apiKey = curseForgeApiKey()
+        if (apiKey.isNotEmpty()) {
             val newRequest = request.newBuilder()
-                .header("x-api-key", apiKey)
+                .header(HEADER_CURSEFORGE_KEY, apiKey)
                 .build()
             return@Interceptor chain.proceed(newRequest)
         }
@@ -143,9 +147,9 @@ val GLOBAL_CLIENT = HttpClient(OkHttp) {
 }.apply {
     requestPipeline.intercept(HttpRequestPipeline.State) {
         if (isCurseForgeHost(context.url.host)) {
-            val apiKey = BuildKeys.CURSEFORGE_API
-            if (apiKey.isNotBlank()) {
-                context.header("x-api-key", apiKey)
+            val apiKey = curseForgeApiKey()
+            if (apiKey.isNotEmpty()) {
+                context.header(HEADER_CURSEFORGE_KEY, apiKey)
             }
         }
     }

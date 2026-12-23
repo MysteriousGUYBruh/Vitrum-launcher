@@ -38,25 +38,27 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.game.sdl.SdlBridge
+import com.movtery.zalithlauncher.music.MusicPlayer
 import com.movtery.zalithlauncher.setting.ControlSettings
 import com.movtery.zalithlauncher.setting.GameUiSettings
 import com.movtery.zalithlauncher.setting.RendererSettings
@@ -76,32 +78,33 @@ import com.movtery.zalithlauncher.ui.components.MenuListLayout
 import com.movtery.zalithlauncher.ui.components.MenuSliderLayout
 import com.movtery.zalithlauncher.ui.components.MenuState
 import com.movtery.zalithlauncher.ui.components.MenuSwitchButton
+import com.movtery.zalithlauncher.ui.components.MenuTab
+import com.movtery.zalithlauncher.ui.components.MenuTabs
 import com.movtery.zalithlauncher.ui.components.MenuTextButton
+import com.movtery.zalithlauncher.ui.components.WindowTitleBar
 import com.movtery.zalithlauncher.ui.components.lazyScrollWithBar
 import com.movtery.zalithlauncher.ui.control.HotbarRule
 import com.movtery.zalithlauncher.ui.control.gyroscope.isGyroscopeAvailable
 import com.movtery.zalithlauncher.ui.theme.cardColor
-import com.movtery.zalithlauncher.ui.theme.cardTitleColor
 import com.movtery.zalithlauncher.ui.theme.onCardColor
+import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 import com.movtery.zalithlauncher.utils.animation.getAnimateTween
 import com.movtery.zalithlauncher.utils.customResolutionRange
 import com.movtery.zalithlauncher.utils.ensureCustomResolutionInitialized
 import com.movtery.zalithlauncher.utils.getRealScreenSize
 import com.movtery.zalithlauncher.viewmodel.GamepadViewModel
 
-private data class IconTab(val iconRes: Int, val iconSize: Dp = 18.dp)
-
 private val controlTabs = listOf(
-    //概览
-    IconTab(R.drawable.ic_dashboard_filled),
-    //虚拟鼠标设置
-    IconTab(R.drawable.ic_mouse_filled, iconSize = 16.dp),
-    //手柄设置
-    IconTab(R.drawable.ic_sports_esports_filled),
+    //总览
+    MenuTab(R.drawable.ic_dashboard_filled),
+    //鼠标控制设置
+    MenuTab(R.drawable.ic_mouse_filled, iconSize = 16.dp),
+    //手柄控制设置
+    MenuTab(R.drawable.ic_sports_esports_filled),
     //手势控制设置
-    IconTab(R.drawable.ic_touch_app_filled),
+    MenuTab(R.drawable.ic_touch_app_filled),
     //陀螺仪设置
-    IconTab(R.drawable.ic_mobile_rotate_filled)
+    MenuTab(R.drawable.ic_mobile_rotate_filled)
 )
 
 @Composable
@@ -109,6 +112,9 @@ fun GameMenuSubscreen(
     state: MenuState,
     controlMenuTabIndex: Int,
     onControlMenuTabChange: (Int) -> Unit,
+    gameMenuTabIndex: Int,
+    onGameMenuTabChange: (Int) -> Unit,
+    fps: () -> Int,
     gamepadViewModel: GamepadViewModel,
     closeScreen: () -> Unit,
     onForceClose: () -> Unit,
@@ -123,6 +129,12 @@ fun GameMenuSubscreen(
     onEditLayout: () -> Unit,
     onShowToast: (AndroidStringText, Int) -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    var typing by remember { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        //the game gets the keyboard back
+        if (state != MenuState.SHOW && typing) focusManager.clearFocus()
+    }
     DualMenuSubscreen(
         state = state,
         closeScreen = closeScreen,
@@ -134,29 +146,17 @@ fun GameMenuSubscreen(
             }
 
             Column {
-                //顶贴标签栏
-                SecondaryScrollableTabRow(
-                    selectedTabIndex = controlMenuTabIndex,
-                    edgePadding = 0.dp,
-                    minTabWidth = 58.dp,
-                    containerColor = cardTitleColor(),
-                ) {
-                    controlTabs.forEachIndexed { index, iconTab ->
-                        Tab(
-                            selected = index == controlMenuTabIndex,
-                            onClick = {
-                                onControlMenuTabChange(index)
-                            },
-                            icon = {
-                                Icon(
-                                    modifier = Modifier.size(iconTab.iconSize),
-                                    painter = painterResource(iconTab.iconRes),
-                                    contentDescription = null
-                                )
-                            }
-                        )
-                    }
+                if (isPrismStyle()) {
+                    WindowTitleBar(
+                        title = stringResource(R.string.settings_tab_control),
+                        onClose = closeScreen
+                    )
                 }
+                MenuTabs(
+                    tabs = controlTabs,
+                    selected = controlMenuTabIndex,
+                    onSelect = onControlMenuTabChange
+                )
 
                 HorizontalPager(
                     state = pagerState,
@@ -187,30 +187,66 @@ fun GameMenuSubscreen(
                 }
             }
         },
-        rightMenuTitle = {
-            Text(
-                modifier = Modifier.padding(all = 8.dp),
-                text = stringResource(R.string.game_menu_title),
-                style = MaterialTheme.typography.titleMedium
-            )
-        },
         rightMenuContent = {
-            GameActionContent(
-                modifier = Modifier.weight(1f),
-                onForceClose = onForceClose,
-                onSwitchLog = onSwitchLog,
-                onOpenNoteWeaver = onOpenNoteWeaver,
-                enableTerracotta = enableTerracotta,
-                onOpenTerracottaMenu = onOpenTerracottaMenu,
-                onRefreshWindowSize = onRefreshWindowSize,
-                onShowToast = onShowToast
+            //the music keeps playing, only the remote control is let go
+            DisposableEffect(Unit) {
+                onDispose { MusicPlayer.disconnect() }
+            }
+
+            val tabs = listOf(
+                MenuTab(R.drawable.ic_sports_esports_filled, stringResource(R.string.settings_tab_game)),
+                MenuTab(R.drawable.ic_music_note, stringResource(R.string.settings_tab_music)),
+                MenuTab(R.drawable.ic_speed, stringResource(R.string.settings_tab_booster))
             )
+            val pagerState = rememberPagerState(initialPage = gameMenuTabIndex, pageCount = { tabs.size })
+            LaunchedEffect(gameMenuTabIndex) {
+                pagerState.animateScrollToPage(gameMenuTabIndex)
+            }
+
+            if (isPrismStyle()) {
+                WindowTitleBar(
+                    title = stringResource(R.string.game_menu_title),
+                    onClose = closeScreen
+                )
+            }
+            MenuTabs(
+                tabs = tabs,
+                selected = gameMenuTabIndex,
+                onSelect = onGameMenuTabChange
+            )
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) { page ->
+                when (page) {
+                    0 -> GameActionContent(
+                        modifier = Modifier.fillMaxSize(),
+                        fps = fps,
+                        onForceClose = onForceClose,
+                        onSwitchLog = onSwitchLog,
+                        onOpenNoteWeaver = onOpenNoteWeaver,
+                        enableTerracotta = enableTerracotta,
+                        onOpenTerracottaMenu = onOpenTerracottaMenu,
+                        onRefreshWindowSize = onRefreshWindowSize,
+                        onShowToast = onShowToast
+                    )
+                    1 -> GameMusicPage(modifier = Modifier.onFocusChanged { typing = it.hasFocus })
+                    2 -> GameBoosterPage(
+                        fps = fps,
+                        onRefreshWindowSize = onRefreshWindowSize
+                    )
+                }
+            }
         }
     )
 }
 
 @Composable
 private fun GameActionContent(
+    fps: () -> Int,
     onForceClose: () -> Unit,
     onSwitchLog: () -> Unit,
     onOpenNoteWeaver: () -> Unit,
@@ -230,58 +266,52 @@ private fun GameActionContent(
         contentPadding = PaddingValues(all = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        //强制关闭
         item {
-            MenuTextButton(
-                modifier = Modifier.fillMaxWidth(),
-                text = stringResource(R.string.game_button_force_close),
-                onClick = onForceClose,
-                color = color,
-                contentColor = contentColor,
-            )
-        }
-        //日志输出
-        item {
-            MenuTextButton(
-                modifier = Modifier.fillMaxWidth(),
-                text = stringResource(R.string.game_menu_option_switch_log),
-                onClick = onSwitchLog,
-                color = color,
-                contentColor = contentColor,
-            )
+            GameStatusCard(modifier = Modifier.fillMaxWidth(), fps = fps)
         }
 
         item {
-            Spacer(modifier = Modifier.height(8.dp))
+            MenuTileRow {
+                //日志输出
+                MenuTile(
+                    modifier = Modifier.weight(1f),
+                    icon = R.drawable.ic_article_outlined,
+                    text = stringResource(R.string.game_menu_option_switch_log),
+                    onClick = onSwitchLog
+                )
+                //NoteWeaver 播放器
+                MenuTile(
+                    modifier = Modifier.weight(1f),
+                    icon = R.drawable.ic_audio_file_filled,
+                    text = "NoteWeaver",
+                    onClick = onOpenNoteWeaver
+                )
+            }
         }
-
-        //如果开启多人联机，则展示这个按钮
-        if (enableTerracotta) {
-            //打开联机菜单
-            item {
-                MenuTextButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    text = stringResource(R.string.terracotta_menu),
-                    onClick = onOpenTerracottaMenu,
-                    color = color,
-                    contentColor = contentColor,
+        item {
+            MenuTileRow {
+                //如果开启多人联机，则展示这个按钮
+                if (enableTerracotta) {
+                    MenuTile(
+                        modifier = Modifier.weight(1f),
+                        icon = R.drawable.ic_group_filled,
+                        text = stringResource(R.string.terracotta_menu),
+                        onClick = onOpenTerracottaMenu
+                    )
+                }
+                //强制关闭
+                MenuTile(
+                    modifier = Modifier.weight(1f),
+                    icon = R.drawable.ic_exit_to_app,
+                    text = stringResource(R.string.game_button_force_close),
+                    danger = true,
+                    onClick = onForceClose
                 )
             }
         }
 
-        //NoteWeaver 播放器
         item {
-            MenuTextButton(
-                modifier = Modifier.fillMaxWidth(),
-                text = "NoteWeaver",
-                onClick = onOpenNoteWeaver,
-                color = color,
-                contentColor = contentColor,
-            )
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
+            MenuSection(text = stringResource(R.string.game_menu_section_overlay))
         }
 
         //开启菜单悬浮窗
@@ -362,6 +392,10 @@ private fun GameActionContent(
                 enabled = GameUiSettings.showMenuBall.state
             )
         }
+        item {
+            MenuSection(text = stringResource(R.string.game_menu_section_display))
+        }
+
         //请求最高刷新率
         item {
             MenuSwitchButton(
@@ -372,10 +406,6 @@ private fun GameActionContent(
                 color = color,
                 contentColor = contentColor,
             )
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
         }
 
         // 分辨率规则与游戏窗口分辨率

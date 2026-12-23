@@ -60,6 +60,25 @@ class VersionConfig(
         }
     }
 
+    /** Group of the instance grid, empty for none. Not part of what the version settings edit, like [pinned] */
+    @SerializedName("group")
+    var group: String = ""
+        get() = getStringNotNull(field)
+        private set
+
+    fun setGroupAndSave(value: String, applyState: (String) -> Unit) {
+        val oldValue = group
+        applyState(value)
+        try {
+            this.group = value
+            saveWithThrowable()
+        } catch (e: Exception) {
+            this.group = oldValue
+            applyState(oldValue)
+            throw e
+        }
+    }
+
     @SerializedName("isolationType")
     var isolationType: SettingState = SettingState.FOLLOW_GLOBAL
         get() = getSettingStateNotNull(field)
@@ -178,7 +197,7 @@ class VersionConfig(
         ramAllocation,
         touchVibrateDuration,
         touchVibrateKind,
-    )
+    ).also { it.group = group }
 
     /**
      * 判断此配置与另一个配置所承载的设置是否存在差异

@@ -34,6 +34,8 @@ import java.nio.file.StandardCopyOption
 
 private const val TAG = "MobileGluesRenderer"
 
+const val MOBILE_GLUES_ID = "acaf8100-bbaf-4d68-b30d-38bf42fcd640"
+
 object MobileGluesRenderer : ConfigurableRenderer {
     override val configSpec = rendererConfigSpec {
         fixedEnv(
@@ -239,7 +241,7 @@ object MobileGluesRenderer : ConfigurableRenderer {
 
     override fun getRendererId(): String = "opengles3_mobileglues"
 
-    override fun getUniqueIdentifier(): String = "acaf8100-bbaf-4d68-b30d-38bf42fcd640"
+    override fun getUniqueIdentifier(): String = MOBILE_GLUES_ID
 
     override fun supportsSfpewByDefault(): Boolean = true
 

@@ -104,7 +104,8 @@ import org.jackhuang.hmcl.addon.AddonProjectInfo
 sealed interface SearchAddonState {
     data object Searching: SearchAddonState
     data class Success(val page: AddonPage): SearchAddonState
-    data class Error(val message: AndroidStringText): SearchAddonState
+    /** @param needsKey CurseForge wants an API key */
+    data class Error(val message: AndroidStringText, val needsKey: Boolean = false): SearchAddonState
 }
 
 /**
@@ -212,7 +213,9 @@ fun ResultListLayout(
                     }
                 }
             }
-            is SearchAddonState.Error -> {
+            is SearchAddonState.Error -> if (searchState.needsKey) {
+                CurseForgeKeyNotice(message = searchState.message, onSaved = onReload)
+            } else {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

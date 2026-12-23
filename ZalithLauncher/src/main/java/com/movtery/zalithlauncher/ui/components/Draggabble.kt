@@ -18,12 +18,14 @@
 
 package com.movtery.zalithlauncher.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -47,7 +50,16 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
+import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 import kotlin.math.roundToInt
+
+private val GlassRim = Brush.linearGradient(
+    0f to Color.White.copy(alpha = 0.55f),
+    0.5f to Color.White.copy(alpha = 0.10f),
+    1f to Color.White.copy(alpha = 0.30f)
+)
 
 @Composable
 fun FloatingBall(
@@ -62,6 +74,14 @@ fun FloatingBall(
     shape: Shape = MaterialTheme.shapes.medium,
     content: @Composable () -> Unit
 ) {
+    //always visible, so it only borrows the look of glass and leaves the game picture alone
+    val rim = when {
+        isPrismStyle() -> BorderStroke(1.dp, contentColor.copy(alpha = 0.35f))
+        isGlassActive() -> BorderStroke(1.dp, GlassRim)
+        else -> null
+    }
+    val outline = if (isGlassActive()) RoundedCornerShape(16.dp) else shape
+
     var ballSize by remember { mutableStateOf(IntSize.Zero) }
     val currentPosition by rememberUpdatedState(position)
     val currentOnClick by rememberUpdatedState(onClick)
@@ -179,7 +199,8 @@ fun FloatingBall(
                 }.then(modifier),
             color = color,
             contentColor = contentColor,
-            shape = shape
+            shape = outline,
+            border = rim
         ) {
             content()
         }

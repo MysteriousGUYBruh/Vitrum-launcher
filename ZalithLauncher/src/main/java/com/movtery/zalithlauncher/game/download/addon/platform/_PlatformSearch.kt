@@ -24,6 +24,7 @@ import com.movtery.zalithlauncher.game.addons.mirror.resolveMirrorPriority
 import com.movtery.zalithlauncher.game.download.addon.mapExceptionToMessage
 import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.CurseForgeSearcher
 import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.MCIM_CURSEFORGE_API
+import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.isCurseForgeKeyProblem
 import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.models.CurseForgeFile
 import com.movtery.zalithlauncher.game.download.addon.platform.modrinth.MCIM_MODRINTH_API
 import com.movtery.zalithlauncher.game.download.addon.platform.modrinth.ModrinthSearcher
@@ -35,15 +36,15 @@ import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.Sea
 import com.movtery.zalithlauncher.utils.isChinaMainland
 import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.utils.network.isInterruptedIOException
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileNotFoundException
-import java.io.IOException
 
 private const val TAG = "PlatformSearch"
 
@@ -198,7 +199,7 @@ suspend fun searchAddons(
     }.onFailure { e ->
         if (e !is CancellationException) {
             Logger.error(TAG, "An exception occurred while searching for addons.", e)
-            val state = SearchAddonState.Error(mapExceptionToMessage(e))
+            val state = SearchAddonState.Error(mapExceptionToMessage(e), needsKey = e.isCurseForgeKeyProblem())
             onError(state)
         } else {
             Logger.debug(TAG, "The search task has been cancelled.")

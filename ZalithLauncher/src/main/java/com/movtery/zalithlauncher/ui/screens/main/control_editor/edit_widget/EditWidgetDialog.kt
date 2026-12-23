@@ -41,8 +41,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,7 +65,9 @@ import com.movtery.layer_controller.observable.ObservableNormalData
 import com.movtery.layer_controller.observable.ObservableTranslatableString
 import com.movtery.layer_controller.observable.ObservableWidget
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.ui.components.DialogSurface
 import com.movtery.zalithlauncher.ui.components.EdgeDirection
+import com.movtery.zalithlauncher.ui.components.GlassNavigationRailItem
 import com.movtery.zalithlauncher.ui.components.MarqueeText
 import com.movtery.zalithlauncher.ui.components.fadeEdge
 import com.movtery.zalithlauncher.ui.screens.TitledNavKey
@@ -160,7 +160,7 @@ fun EditWidgetDialog(
                     }
                 }
 
-                Surface(
+                DialogSurface(
                     modifier = Modifier
                         .fillMaxWidth(0.75f)
                         .fillMaxHeight()
@@ -290,7 +290,7 @@ private fun EditWidgetTabLayout(
     ) {
         Spacer(modifier = Modifier.height(12.dp))
         items.forEach { item ->
-            NavigationRailItem(
+            GlassNavigationRailItem(
                 selected = currentKey == item.key,
                 onClick = {
                     navigateTo(item.key)

@@ -90,6 +90,7 @@ import com.movtery.noteweaver.controller.NbsPlayerError
 import com.movtery.noteweaver.format.NbsSong
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.ui.components.AppAlertDialog
+import com.movtery.zalithlauncher.ui.components.DialogSurface
 import com.movtery.zalithlauncher.ui.components.fadeEdge
 import com.movtery.zalithlauncher.ui.components.lazyScrollWithBar
 import com.movtery.zalithlauncher.ui.components.verticalScrollWithBar
@@ -157,7 +158,7 @@ fun NoteWeaverPanel(viewModel: NoteWeaverViewModel) {
                     )
             )
 
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .fillMaxWidth(0.95f)
                     .fillMaxHeight(0.92f),
@@ -253,7 +254,7 @@ private fun InternalFakeDialog(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            DialogSurface(
                 modifier = Modifier
                     .fillMaxWidth(width)
                     .fillMaxHeight(0.88f)

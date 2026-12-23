@@ -71,6 +71,7 @@ import com.movtery.layer_controller.layout.RendererStyleBox
 import com.movtery.layer_controller.observable.ObservableButtonStyle
 import com.movtery.layer_controller.observable.ObservableStyleConfig
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.ui.components.DialogSurface
 import com.movtery.zalithlauncher.ui.components.MarqueeText
 import com.movtery.zalithlauncher.ui.components.OwnOutlinedTextField
 import com.movtery.zalithlauncher.ui.components.SingleLineTextCheck
@@ -150,7 +151,7 @@ fun EditButtonStyleDialog(
                         }
                     )
 
-                    Surface(
+                    DialogSurface(
                         modifier = Modifier
                             .padding(16.dp)
                             .constrainAs(config) {

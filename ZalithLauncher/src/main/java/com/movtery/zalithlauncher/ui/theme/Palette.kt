@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.setting.enums.isLauncherInDarkTheme
 import com.movtery.zalithlauncher.ui.components.influencedByBackgroundColor
+import com.movtery.zalithlauncher.ui.theme.glass.LocalOnGlassOverlay
 
 /** 应用整体背景的颜色 */
 @Composable
@@ -42,10 +43,13 @@ fun onBackgroundColor(): Color = MaterialTheme.colorScheme.onSurfaceVariant
 @Composable
 fun cardColor(
     influencedByBackground: Boolean = true
-): Color = influencedByBackgroundColor(
-    color = MaterialTheme.colorScheme.surfaceBright,
-    enabled = influencedByBackground
-)
+): Color {
+    val color = influencedByBackgroundColor(
+        color = MaterialTheme.colorScheme.surfaceBright,
+        enabled = influencedByBackground
+    )
+    return if (!influencedByBackground && LocalOnGlassOverlay.current) color.copy(alpha = 0.45f) else color
+}
 @Composable
 fun onCardColor(): Color = MaterialTheme.colorScheme.onSurface
 /**
@@ -65,7 +69,7 @@ fun itemColor(
     influencedByBackground: Boolean = true,
     isDark: Boolean = isLauncherInDarkTheme()
 ): Color {
-    return influencedByBackgroundColor(
+    val color = influencedByBackgroundColor(
         color = if (isDark) {
             MaterialTheme.colorScheme.surfaceVariant
         } else {
@@ -73,6 +77,7 @@ fun itemColor(
         },
         enabled = influencedByBackground
     )
+    return if (!influencedByBackground && LocalOnGlassOverlay.current) color.copy(alpha = 0.45f) else color
 }
 @Composable
 fun onItemColor() = MaterialTheme.colorScheme.onSurface

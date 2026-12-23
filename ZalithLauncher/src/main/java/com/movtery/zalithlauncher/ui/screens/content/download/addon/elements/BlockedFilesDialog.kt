@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.BlockedFile
+import com.movtery.zalithlauncher.ui.components.AppAlertDialog
 
 /** Lists files the launcher may not download, with a way to their CurseForge pages */
 @Composable
@@ -43,7 +43,7 @@ fun BlockedFilesDialog(
     onOpen: (BlockedFile) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AppAlertDialog(
         //only closes through the button, the list is not shown again
         onDismissRequest = {},
         title = { Text(stringResource(R.string.download_blocked_title)) },

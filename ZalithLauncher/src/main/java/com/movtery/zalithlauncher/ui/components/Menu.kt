@@ -27,6 +27,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -58,6 +59,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,10 +85,15 @@ import com.movtery.zalithlauncher.ui.screens.content.elements.DisabledAlpha
 import com.movtery.zalithlauncher.ui.screens.content.elements.backgroundGlass
 import com.movtery.zalithlauncher.ui.theme.backgroundColor
 import com.movtery.zalithlauncher.ui.theme.cardTitleColor
+import com.movtery.zalithlauncher.ui.theme.glass.GAME_TINT_ALPHA
+import com.movtery.zalithlauncher.ui.theme.glass.LocalOnGlassOverlay
+import com.movtery.zalithlauncher.ui.theme.glass.glassTileRim
+import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
 import com.movtery.zalithlauncher.ui.theme.itemColor
 import com.movtery.zalithlauncher.ui.theme.onBackgroundColor
 import com.movtery.zalithlauncher.ui.theme.onCardColor
 import com.movtery.zalithlauncher.ui.theme.onItemColor
+import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 import com.movtery.zalithlauncher.utils.animation.getAnimateTween
 import com.movtery.zalithlauncher.utils.animation.getEnterTween
 import java.text.DecimalFormat
@@ -168,10 +175,8 @@ fun MenuSubscreen(
                     if (isRtl) -40 else 40
                 }
             ) {
-                BackgroundCard(
+                MenuPanel(
                     shape = shape,
-                    influencedByBackground = false,
-                    modifier = Modifier.fillMaxSize(),
                     content = content
                 )
             }
@@ -232,14 +237,8 @@ fun DualMenuSubscreen(
                     if (isRtl) 40 else -40
                 }
             ) {
-                BackgroundCard(
+                MenuPanel(
                     shape = shape,
-                    influencedByBackground = false,
-                    modifier = Modifier.fillMaxSize(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = backgroundColor(),
-                        contentColor = onBackgroundColor()
-                    ),
                     content = {
                         leftMenuTitle?.let { titleLayout ->
                             MenuTitleLayout(titleLayout, titleHeight)
@@ -269,14 +268,8 @@ fun DualMenuSubscreen(
                     if (isRtl) -40 else 40
                 }
             ) {
-                BackgroundCard(
+                MenuPanel(
                     shape = shape,
-                    influencedByBackground = false,
-                    modifier = Modifier.fillMaxSize(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = backgroundColor(),
-                        contentColor = onBackgroundColor()
-                    ),
                     content = {
                         rightMenuTitle?.let { titleLayout ->
                             MenuTitleLayout(titleLayout, titleHeight)
@@ -289,6 +282,59 @@ fun DualMenuSubscreen(
     }
 }
 
+/** Panel at the side of the screen: glass, a desktop window, or a plain card */
+@Composable
+private fun MenuPanel(
+    shape: Shape,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    when {
+        isGlassActive() -> Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = shape,
+            color = Color.Transparent,
+            contentColor = onBackgroundColor(),
+            shadowElevation = 6.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .backgroundGlass(
+                        blur = LauncherSettings.backgroundBlur.state,
+                        color = backgroundColor().copy(alpha = GAME_TINT_ALPHA),
+                        shape = shape
+                    )
+            ) {
+                CompositionLocalProvider(LocalOnGlassOverlay provides true) {
+                    content()
+                }
+            }
+        }
+
+        isPrismStyle() -> Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = MaterialTheme.shapes.small,
+            color = backgroundColor(),
+            contentColor = onBackgroundColor(),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 8.dp
+        ) {
+            Column(modifier = Modifier.fillMaxSize(), content = content)
+        }
+
+        else -> BackgroundCard(
+            shape = shape,
+            influencedByBackground = false,
+            modifier = Modifier.fillMaxSize(),
+            colors = CardDefaults.cardColors(
+                containerColor = backgroundColor(),
+                contentColor = onBackgroundColor()
+            ),
+            content = content
+        )
+    }
+}
+
 @Composable
 private fun MenuTitleLayout(
     titleLayout: @Composable BoxScope.() -> Unit,
@@ -298,7 +344,7 @@ private fun MenuTitleLayout(
         modifier = Modifier
             .height(height)
             .fillMaxWidth(),
-        color = cardTitleColor(),
+        color = if (LocalOnGlassOverlay.current) Color.Transparent else cardTitleColor(),
         contentColor = onCardColor()
     ) {
         Box(
@@ -734,7 +780,9 @@ fun MenuButtonLayout(
     }
 
     Surface(
-        modifier = modifier.graphicsLayer(scaleY = scale.value, scaleX = scale.value),
+        modifier = modifier
+            .graphicsLayer(scaleY = scale.value, scaleX = scale.value)
+            .glassTileRim(shape),
         shape = shape,
         color = color,
         contentColor = contentColor,

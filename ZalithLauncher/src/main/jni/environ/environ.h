@@ -35,6 +35,9 @@ typedef struct {
     float axes[6];
 } GLFWgamepadstate;
 
+// A power of two, about ten seconds of a smooth game
+#define FRAME_TIMES 1024
+
 struct pojav_environ_s {
     struct ANativeWindow* pojavWindow;
     basic_render_window_t* mainWindowBundle;
@@ -71,6 +74,9 @@ struct pojav_environ_s {
     bool shouldUpdateMonitorSize;
     bool monitorSizeConsumed;
     int savedWidth, savedHeight;
+    _Atomic int64_t frameLimitNs; // Shortest time between two presented frames, 0 for no limit
+    _Atomic uint32_t frameTimeCount; // Frames recorded so far, the latest ones are in frameTimesUs
+    _Atomic uint32_t frameTimesUs[FRAME_TIMES]; // Ring of the times between presented frames
 #define ADD_CALLBACK_WWIN(NAME) \
     GLFW_invoke_##NAME##_func* GLFW_invoke_##NAME;
     ADD_CALLBACK_WWIN(Char);

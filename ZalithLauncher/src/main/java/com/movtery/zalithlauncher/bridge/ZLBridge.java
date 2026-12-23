@@ -69,6 +69,10 @@ public final class ZLBridge {
     //Render
     @Keep public static native void setupBridgeWindow(Object surface);
     @Keep public static native void releaseBridgeWindow();
+    /** Limits every renderer to the given frame rate, 0 removes the limit */
+    @Keep public static native void setFrameLimit(int fps);
+    /** Fills in the times of the latest frames in microseconds and returns how many there are */
+    @Keep public static native int getFrameTimes(int[] outTimes);
     @Keep public static native void moveWindow(int xOffset, int yOffset);
     @Keep public static native int renderAWTScreenFrame(int[] outArray);
 

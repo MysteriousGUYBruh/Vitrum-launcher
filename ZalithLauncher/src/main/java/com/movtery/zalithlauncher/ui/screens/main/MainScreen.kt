@@ -98,6 +98,7 @@ import com.movtery.zalithlauncher.ui.screens.TitledNavKey
 import com.movtery.zalithlauncher.ui.screens.content.AccountManageScreen
 import com.movtery.zalithlauncher.ui.screens.content.DownloadScreen
 import com.movtery.zalithlauncher.ui.screens.content.FileSelectorScreen
+import com.movtery.zalithlauncher.ui.screens.content.FirstLoginMenu
 import com.movtery.zalithlauncher.ui.screens.content.LauncherScreen
 import com.movtery.zalithlauncher.ui.screens.content.LicenseScreen
 import com.movtery.zalithlauncher.ui.screens.content.LogViewScreen
@@ -112,6 +113,9 @@ import com.movtery.zalithlauncher.ui.screens.content.elements.backgroundGlass
 import com.movtery.zalithlauncher.ui.screens.content.navigateToDownload
 import com.movtery.zalithlauncher.ui.screens.navigateTo
 import com.movtery.zalithlauncher.ui.screens.onBack
+import com.movtery.zalithlauncher.ui.screens.prism.PrismHomeScreen
+import com.movtery.zalithlauncher.ui.screens.prism.PrismToolbar
+import com.movtery.zalithlauncher.ui.screens.prism.PrismToolbarActions
 import com.movtery.zalithlauncher.ui.screens.rememberTransitionSpec
 import com.movtery.zalithlauncher.ui.theme.backgroundColor
 import com.movtery.zalithlauncher.ui.theme.cardColor
@@ -120,6 +124,7 @@ import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
 import com.movtery.zalithlauncher.ui.theme.glass.scrimTintAlpha
 import com.movtery.zalithlauncher.ui.theme.onBackgroundColor
 import com.movtery.zalithlauncher.ui.theme.onCardColor
+import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 import com.movtery.zalithlauncher.utils.animation.getAnimateTween
 import com.movtery.zalithlauncher.utils.festival.LocalFestivals
 import com.movtery.zalithlauncher.utils.file.formatFileSize
@@ -180,45 +185,59 @@ fun MainScreen(
             modifier = Modifier
                 .fillMaxSize()
         ) {
-            TopBar(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp),
-                mainScreenKey = mainScreenKey,
-                inLauncherScreen = inLauncherScreen,
-                taskRunning = taskRunning,
-                isTasksExpanded = isTaskMenuExpanded,
-                contentColor = onBackgroundColor(),
-                onScreenBack = {
-                    screenBackStackModel.mainScreen.backStack.removeFirstOrNull()
-                },
-                toMainScreen = toMainScreen,
-                toSettingsScreen = {
-                    screenBackStackModel.mainScreen.removeAndNavigateTo(
-                        removes = screenBackStackModel.clearBeforeNavKeys,
-                        screenKey = screenBackStackModel.settingsScreen
+            val prism = isPrismStyle()
+            if (prism) {
+                PrismToolbar(
+                    title = mainScreenKey.takeIf { !inLauncherScreen }?.let { pageTitle(it) },
+                    showTasks = !(isTaskMenuExpanded || taskRunning),
+                    actions = rememberPrismActions(
+                        screenBackStackModel = screenBackStackModel,
+                        eventViewModel = eventViewModel,
+                        toMainScreen = toMainScreen,
+                        showTasks = { changeTasksExpandedState() }
                     )
-                },
-                toDownloadScreen = {
-                    screenBackStackModel.navigateToDownload()
-                },
-                toMultiplayerScreen = {
-                    screenBackStackModel.mainScreen.removeAndNavigateTo(
-                        removes = screenBackStackModel.clearBeforeNavKeys,
-                        screenKey = NormalNavKey.Multiplayer
-                    )
-                },
-                openFileManager = {
-                    eventViewModel.sendEvent(
-                        EventViewModel.Event.OpenFileManager(
-                            rootPath = PathManager.DIR_FILES_EXTERNAL.absolutePath
+                )
+            } else {
+                TopBar(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp),
+                    mainScreenKey = mainScreenKey,
+                    inLauncherScreen = inLauncherScreen,
+                    taskRunning = taskRunning,
+                    isTasksExpanded = isTaskMenuExpanded,
+                    contentColor = onBackgroundColor(),
+                    onScreenBack = {
+                        screenBackStackModel.mainScreen.backStack.removeFirstOrNull()
+                    },
+                    toMainScreen = toMainScreen,
+                    toSettingsScreen = {
+                        screenBackStackModel.mainScreen.removeAndNavigateTo(
+                            removes = screenBackStackModel.clearBeforeNavKeys,
+                            screenKey = screenBackStackModel.settingsScreen
                         )
-                    )
-                },
-                changeExpandedState = {
-                    changeTasksExpandedState()
-                },
-            )
+                    },
+                    toDownloadScreen = {
+                        screenBackStackModel.navigateToDownload()
+                    },
+                    toMultiplayerScreen = {
+                        screenBackStackModel.mainScreen.removeAndNavigateTo(
+                            removes = screenBackStackModel.clearBeforeNavKeys,
+                            screenKey = NormalNavKey.Multiplayer
+                        )
+                    },
+                    openFileManager = {
+                        eventViewModel.sendEvent(
+                            EventViewModel.Event.OpenFileManager(
+                                rootPath = PathManager.DIR_FILES_EXTERNAL.absolutePath
+                            )
+                        )
+                    },
+                    changeExpandedState = {
+                        changeTasksExpandedState()
+                    },
+                )
+            }
 
             Box(
                 modifier = Modifier
@@ -250,6 +269,56 @@ fun MainScreen(
             }
         }
     }
+}
+
+/** Title of a page, including the page inside it */
+private fun pageTitle(key: TitledNavKey): AndroidStringText {
+    val parent = key.title ?: return androidText("")
+    val child = (key as? BackStackNavKey<*>)?.currentKey?.title ?: return parent
+    return androidText(parent, androidText(" - "), child)
+}
+
+@Composable
+private fun rememberPrismActions(
+    screenBackStackModel: ScreenBackStackViewModel,
+    eventViewModel: EventViewModel,
+    toMainScreen: () -> Unit,
+    showTasks: () -> Unit
+): PrismToolbarActions {
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+
+    fun openSettings(page: NormalNavKey.Settings?) {
+        page?.let { screenBackStackModel.settingsScreen.clearWith(it) }
+        screenBackStackModel.mainScreen.removeAndNavigateTo(
+            removes = screenBackStackModel.clearBeforeNavKeys,
+            screenKey = screenBackStackModel.settingsScreen
+        )
+    }
+
+    return PrismToolbarActions(
+        back = {
+            backDispatcher?.onBackPressed() ?: screenBackStackModel.mainScreen.backStack.removeFirstOrNull()
+        },
+        home = toMainScreen,
+        addInstance = { screenBackStackModel.navigateToDownload() },
+        settings = { openSettings(null) },
+        music = { openSettings(NormalNavKey.Settings.Music) },
+        about = { openSettings(NormalNavKey.Settings.AboutInfo) },
+        multiplayer = {
+            screenBackStackModel.mainScreen.removeAndNavigateTo(
+                removes = screenBackStackModel.clearBeforeNavKeys,
+                screenKey = NormalNavKey.Multiplayer
+            )
+        },
+        accounts = {
+            screenBackStackModel.mainScreen.navigateTo(NormalNavKey.AccountManager(FirstLoginMenu.NONE))
+        },
+        openFolder = { folder ->
+            eventViewModel.sendEvent(EventViewModel.Event.OpenFileManager(rootPath = folder.absolutePath))
+        },
+        openLink = { eventViewModel.sendEvent(EventViewModel.Event.OpenLink(it)) },
+        showTasks = showTasks
+    )
 }
 
 @Composable
@@ -560,6 +629,24 @@ private fun NavigationUI(
             popTransitionSpec = rememberTransitionSpec(),
             entryProvider = entryProvider {
                 entry<NormalNavKey.LauncherMain> {
+                    if (isPrismStyle()) {
+                        PrismHomeScreen(
+                            mainScreenKey = screenBackStackModel.mainScreen.currentKey,
+                            onAddInstance = { screenBackStackModel.navigateToDownload() },
+                            onLaunch = { version ->
+                                eventViewModel.sendEvent(EventViewModel.Event.Launch.Game(version))
+                            },
+                            onEdit = navigateToVersions,
+                            onExport = navigateToExport,
+                            onOpenFolder = { version ->
+                                eventViewModel.sendEvent(
+                                    EventViewModel.Event.OpenFileManager(rootPath = version.getGameDir().absolutePath)
+                                )
+                            },
+                            submitError = submitError
+                        )
+                        return@entry
+                    }
                     LauncherScreen(
                         backStackViewModel = screenBackStackModel,
                         navigateToVersions = navigateToVersions,
