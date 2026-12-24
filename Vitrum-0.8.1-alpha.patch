@@ -1,0 +1,49 @@
+diff --git a/README.md b/README.md
+index 4490eba9553bd6a905593352c1aacb312d4f65e1..7e7eec14fbee637355aa9902556e3beeb6f001fd 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,7 @@
++<p align="center">
++  <img src="ZalithLauncher/src/main/ic_launcher-playstore.png" width="120" alt="Vitrum Launcher">
++</p>
++
+ # Vitrum Launcher
+ 
+ **Unofficial modified version of [Zalith Launcher 2](https://github.com/ZalithLauncher/ZalithLauncher2)**, based on release 2.9.3.
+@@ -7,7 +11,6 @@ Not made, endorsed or supported by the Zalith Launcher team. Please don't report
+ 
+ Vitrum is in early testing, so expect bugs. Not in yet:
+ 
+-- **CurseForge search and modpacks** need an API key that has been applied for. Until then the CurseForge website is shown inside the launcher, and mods, resource packs, shaders and worlds can be added from there. Modrinth works fully.
+ - **Microsoft accounts** are off. Offline and Ely.by accounts work, but most big servers only let Microsoft accounts in.
+ - **YouTube searches** are limited to 100 a day for everyone together. Your own free key in the music settings lifts that.
+ 
+@@ -82,10 +85,9 @@ Please report bugs in the [issues](https://github.com/MysteriousGUYBruh/Vitrum-l
+ - The launcher frees its image caches while the game runs. Android's performance game mode is supported.
+ 
+ **CurseForge**
+-- Without a key, the CurseForge website is shown inside the download page. The launcher's filters search it, and one button leads to the files for the wanted game version. The last step, the download itself, happens in a browser tab, because CurseForge only lets apps download with a key.
+-- Whatever was downloaded is recognized (mod, resource pack, shader pack or world) and added to the instance you choose, with a warning if a mod is made for another loader. Nothing on the website is read, clicked or downloaded automatically, and its advertisements stay. Modpacks need the key.
+-- Your own API key can be entered in Settings → Launcher, no custom build needed. It is checked with CurseForge, kept on the device and sent to nobody else.
++- Search, downloads and modpacks work out of the box. Mods, resource packs, shaders, worlds and modpacks are found and installed in the launcher, with a warning if a mod is made for another loader.
+ - Files whose authors disabled third-party distribution are never downloaded. The launcher opens their CurseForge page instead, also for mods inside modpacks.
++- You can enter your own CurseForge API key in Settings → Launcher to use instead of the built-in one. It is checked with CurseForge, kept on the device and sent to nobody else.
+ 
+ **Removed**
+ - Sponsor pop-ups, sponsor list and effects, and the updater, which would have offered the official APK.
+diff --git a/ZalithLauncher/gradle.properties b/ZalithLauncher/gradle.properties
+index 6f94554f98e5c00b22494f3936aa9b3db6bb9c4b..37164f482e9fd28848eaafccdacba795882a5926 100644
+--- a/ZalithLauncher/gradle.properties
++++ b/ZalithLauncher/gradle.properties
+@@ -15,9 +15,9 @@ default_store_password=vh#nn%N(#eNjwfA78-77s6&f-cdd(@-7eana-e%!nhj%))!@c
+ default_key_password=sfv72ghSSNQaadf99-Q69!2
+ 
+ # launcher version
+-launcher_version_code=200081
++launcher_version_code=200082
+ # upstream base: 2.9.3 (the version code stays on the upstream scale)
+-launcher_version_name=0.8.0-alpha
++launcher_version_name=0.8.1-alpha
+ 
+ # 协议文件私有库固定 commit
+ # 更新协议文本后，与本模块 legal-docs.sha256 校验清单一并更新
