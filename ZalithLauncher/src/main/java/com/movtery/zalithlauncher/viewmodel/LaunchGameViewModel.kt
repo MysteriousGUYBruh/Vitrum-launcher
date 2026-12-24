@@ -21,6 +21,7 @@ package com.movtery.zalithlauncher.viewmodel
 import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.movtery.zalithlauncher.game.booster.VersionBoost
 import com.movtery.zalithlauncher.game.launch.GameLaunchFlow
 import com.movtery.zalithlauncher.game.renderer.RendererInterface
 import com.movtery.zalithlauncher.game.version.installed.Version
@@ -28,12 +29,12 @@ import com.movtery.zalithlauncher.game.version.installed.VersionsManager
 import com.movtery.zalithlauncher.ui.screens.content.elements.LaunchGameOperation
 import com.movtery.zalithlauncher.ui.screens.content.elements.QuickPlay
 import com.movtery.zalithlauncher.utils.device.VulkanCheckRequest
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.resume
 
 class LaunchGameViewModel : ViewModel() {
     private val _launchFlow = MutableStateFlow<GameLaunchFlow?>(null)
@@ -60,6 +61,7 @@ class LaunchGameViewModel : ViewModel() {
         skipAccountRefresh: Boolean,
         ensureVulkanSupported: suspend (String?, VulkanCheckRequest) -> Boolean = { _, _ -> true }
     ) {
+        VersionBoost.enter(version)
         _launchFlow.update {
             GameLaunchFlow(viewModelScope).also {
                 it.launch(

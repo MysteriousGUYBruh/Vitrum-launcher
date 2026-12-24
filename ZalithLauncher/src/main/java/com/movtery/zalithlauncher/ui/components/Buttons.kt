@@ -72,6 +72,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.ui.screens.content.elements.DisabledAlpha
+import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
 import kotlinx.coroutines.launch
 
 @Composable
@@ -88,15 +89,16 @@ fun ScalingActionButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val glass = isGlassActive()
     val scale = animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
+        targetValue = if (isPressed && !glass) 0.95f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "ButtonScale"
     )
 
     Button(
         onClick = onClick,
-        modifier = modifier.graphicsLayer {
+        modifier = modifier.gel(glass && enabled).graphicsLayer {
             scaleX = scale.value
             scaleY = scale.value
         },
@@ -124,8 +126,9 @@ fun ScalingIconButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val glass = isGlassActive()
     val scale = animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
+        targetValue = if (isPressed && !glass) 0.95f else 1f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "ButtonScale"
     )
@@ -134,6 +137,7 @@ fun ScalingIconButton(
         onClick = onClick,
         modifier = modifier
             .size(size)
+            .gel(glass && enabled)
             .graphicsLayer {
                 scaleX = scale.value
                 scaleY = scale.value
@@ -224,6 +228,7 @@ fun BaseIconTextButton(
 ) {
     Row(
         modifier = modifier
+            .glassGel(enabled)
             .clip(shape = shape)
             .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)
             .padding(PaddingValues(horizontal = 8.dp, vertical = 4.dp))

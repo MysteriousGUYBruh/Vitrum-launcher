@@ -3,6 +3,16 @@
 **Unofficial modified version of [Zalith Launcher 2](https://github.com/ZalithLauncher/ZalithLauncher2)**, based on release 2.9.3.
 Not made, endorsed or supported by the Zalith Launcher team. Please don't report Vitrum bugs to them.
 
+## Alpha
+
+Vitrum is in early testing, so expect bugs. Not in yet:
+
+- **CurseForge search and modpacks** need an API key that has been applied for. Until then the CurseForge website is shown inside the launcher, and mods, resource packs, shaders and worlds can be added from there. Modrinth works fully.
+- **Microsoft accounts** are off. Offline and Ely.by accounts work, but most big servers only let Microsoft accounts in.
+- **YouTube searches** are limited to 100 a day for everyone together. Your own free key in the music settings lifts that.
+
+Please report bugs in the [issues](https://github.com/MysteriousGUYBruh/Vitrum-launcher/issues), with your phone, Android version, Minecraft version and the log.
+
 ## Changes from upstream (December 2026)
 
 **Liquid glass UI**
@@ -11,7 +21,8 @@ Not made, endorsed or supported by the Zalith Launcher team. Please don't report
 - Full steps down to Lite by itself if the GPU cannot keep up.
 - A still wallpaper is generated from the theme colors when no background is set.
 - Dialogs, menus and navigation pills are glass as well.
-- Cards bend and glow under the finger.
+- Cards bend and glow under the finger, and buttons give way like jelly: they stretch towards the finger and spring back.
+- The pill of a tab bar or page list can be pulled along as a lens. It magnifies what is below and bends it at the edge, with a shader on Android 13 and newer. Switches and sliders have knobs that turn into glass while they are held.
 - GIF and animated WebP backgrounds are decoded off the main thread, and the screen is redrawn only when there is a new frame. A picture or GIF can also be put on the home page as a banner.
 - The in-game menu shows the running game through its glass. It copies the game as a 256 px thumbnail up to 10 times a second (3 on Lite), less often on slow devices, and only while the menu is open.
 
@@ -20,6 +31,7 @@ Not made, endorsed or supported by the Zalith Launcher team. Please don't report
 
 **Interface styles**
 - Settings → Launcher → Interface style switches between liquid glass and a fan-made desktop style with a toolbar, grouped instances and an action sidebar. That style is inspired by the layout of Prism Launcher. It uses none of its code, icons or artwork and is not affiliated with it.
+- The desktop style can be recolored: ten themes, and accent, window, instance list and text on their own, with a picker or a hex code. Colors that would make something unreadable are corrected.
 
 **Booster**
 - Power saver, Balanced and Performance set resolution, frame limit, refresh rate and JVM tuning together. Your own values are kept as *Custom*. Also in the in-game menu.
@@ -28,14 +40,34 @@ Not made, endorsed or supported by the Zalith Launcher team. Please don't report
 - Optional helpers: fewer frames while the phone is hot or its battery nearly empty, cleaning memory when it runs short, and light game graphics that give your own values back when turned off.
 - The game draws only 10 FPS while it is not on the screen. Can be turned off.
 - Average, 1% low and slowest frame in the in-game menu.
+- *Auto resolution* lowers the resolution while the game is slow. Every step has to prove itself: if it does not bring more frames, because the processor is the limit, it is taken back.
+- The *speed test* measures the modes one after the other in the player's own world and recommends one, or says that the processor is the limit.
+- A mode can belong to a single version. The shared one comes back afterwards.
+- How long the battery lasts at the current pace, when the phone gets hot, and a warning before it does.
+
+**Mod check, crash helper and bad mod finder**
+- Before the game starts, the mods are read and compared: missing or outdated dependencies, mods for another loader or Minecraft version, doubled mods, mods that exclude each other. What was read is remembered, so this takes no time when nothing has changed. Can be turned off in Settings → Game.
+- *Fix it for me* gets the right files from Modrinth. A file is only installed if its hash is right and it really is the mod that was asked for. Replaced mods are turned off, not deleted.
+- After a crash, the log and the crash report are read, and the page says in plain words what happened, with a button for the fix: missing mods, memory, Java version, broken files, renderer, or the mod whose code was running.
+- The bad mod finder does what is otherwise done by hand: it starts the game with half of the mods until the broken one is left, keeps mods together with what they need, and turns everything back on afterwards. Worlds are moved out of the way while it runs, because a world loses what came from a mod if it is opened without it.
 
 **Music**
-- Search YouTube, pick a song from the list, and keep songs in a library together with your own files. Works in the launcher and in the game menu.
+- Songs from [Audius](https://audius.co), where artists publish music for free streaming: search, tap, and they play without a window. No key needed. Songs that an artist does not offer to every app are left out. Not affiliated with Audius.
+- Search YouTube on a tab of its own.
+- Pick songs from the list and keep them in a library together with your own files. Works in the launcher and in the game menu.
 - Radio stations from the open [Radio Browser](https://www.radio-browser.info) directory, with the current song where the station tells it. No key, and they keep playing in the background.
-- Songs from YouTube play in its official embedded player, ads included. The picture stays visible while it plays, as YouTube requires: in the launcher's player card, or in a small movable window above the game. Not affiliated with YouTube.
+- Songs from YouTube play in its official embedded player, ads included. The picture stays visible while it plays, as YouTube requires: in the launcher's player card, or in a small movable window above the game, bottom left at first, which stays where it is put. Its buttons go away by themselves and come back with the game menu. A music app installed on the phone can be chosen instead: songs are then opened in it, it plays them on its own terms, and the controls stay in Vitrum. Not affiliated with YouTube.
 - The list needs a free [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com) key, entered in the music settings or built in.
 - A player for your own files.
-- Radio and your own files keep playing during the game, with controls in the notification and in the in-game menu.
+- Songs stored on the phone, listed without copying them.
+- Music without a picture (Audius, radio, songs from the phone and own files) has a slim movable bar above the game. Closing it does not stop the music.
+- Audius, radio and songs from the phone keep playing during the game, behind other apps, with the screen off and after the launcher was closed, with controls in the notification and in the in-game menu. Stations that drop out are reconnected. Songs from YouTube pause when leaving, as its rules demand.
+
+**Controls**
+- A mouse key for control layouts switches between moving a pointer and touching directly, as in Zalith Launcher 1. The default layout has one, and the in-game menu adds it to others.
+
+**Worlds**
+- One tap saves a world as a zip file, in the folder and format of Minecraft's own backups. Restoring saves the current state first.
 
 **Renderer**
 - MobileGlues is the default for new installations.
@@ -50,6 +82,8 @@ Not made, endorsed or supported by the Zalith Launcher team. Please don't report
 - The launcher frees its image caches while the game runs. Android's performance game mode is supported.
 
 **CurseForge**
+- Without a key, the CurseForge website is shown inside the download page. The launcher's filters search it, and one button leads to the files for the wanted game version. The last step, the download itself, happens in a browser tab, because CurseForge only lets apps download with a key.
+- Whatever was downloaded is recognized (mod, resource pack, shader pack or world) and added to the instance you choose, with a warning if a mod is made for another loader. Nothing on the website is read, clicked or downloaded automatically, and its advertisements stay. Modpacks need the key.
 - Your own API key can be entered in Settings → Launcher, no custom build needed. It is checked with CurseForge, kept on the device and sent to nobody else.
 - Files whose authors disabled third-party distribution are never downloaded. The launcher opens their CurseForge page instead, also for mods inside modpacks.
 

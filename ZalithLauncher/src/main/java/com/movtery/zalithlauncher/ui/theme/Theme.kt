@@ -41,10 +41,10 @@ import com.materialkolor.dynamicColorScheme
 import com.movtery.zalithlauncher.setting.LauncherSettings
 import com.movtery.zalithlauncher.setting.enums.isLauncherInDarkTheme
 import com.movtery.zalithlauncher.ui.theme.components.activeMaskView
-import com.movtery.zalithlauncher.ui.theme.prism.PrismDark
-import com.movtery.zalithlauncher.ui.theme.prism.PrismLight
 import com.movtery.zalithlauncher.ui.theme.prism.PrismShapes
+import com.movtery.zalithlauncher.ui.theme.prism.currentPrismColors
 import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
+import com.movtery.zalithlauncher.ui.theme.prism.prismScheme
 import com.movtery.zalithlauncher.utils.festival.Festival
 import com.movtery.zalithlauncher.utils.festival.LocalFestivals
 import com.movtery.zalithlauncher.viewmodel.BackgroundViewModel
@@ -623,9 +623,11 @@ fun ZalithLauncherTheme(
 
     val prism = isPrismStyle()
 
-    val targetColorScheme = remember(darkTheme, dynamicColor, colorTheme, customColor, customPaletteStyle, prism) {
+    val prismColors = currentPrismColors()
+
+    val targetColorScheme = remember(darkTheme, dynamicColor, colorTheme, customColor, customPaletteStyle, prism, prismColors) {
         when {
-            prism -> if (darkTheme) PrismDark else PrismLight
+            prism -> prismScheme(prismColors, darkTheme).scheme
 
             dynamicColor && colorTheme == ColorThemeType.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

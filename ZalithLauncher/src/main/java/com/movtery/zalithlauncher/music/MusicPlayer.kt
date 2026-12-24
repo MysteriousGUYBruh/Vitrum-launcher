@@ -20,6 +20,7 @@ package com.movtery.zalithlauncher.music
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import androidx.core.content.ContextCompat
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -40,7 +41,9 @@ data class MusicState(
     val failed: Boolean = false,
     val durationMs: Long = 0L,
     val shuffle: Boolean = false,
-    val repeatMode: Int = Player.REPEAT_MODE_OFF
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    /** Set if another app on the phone plays this */
+    val app: PlayingApp? = null
 )
 
 private val Track.kind: Int get() = when {
@@ -56,19 +59,60 @@ internal fun Track.withCurrentTitle(current: String?): Track {
 }
 
 /**
- * Remote control of whatever plays: [MusicService] for files and radio, [YouTubePlayer] for songs from YouTube.
+ * Remote control of whatever plays: [MusicService] for files and radio, [YouTubePlayer] for songs from YouTube,
+ * [AppMusic] for those that were handed to another app.
  * For the main thread only. Works the same in the launcher and in the process of a running game.
  */
 object MusicPlayer {
     private val _state = MutableStateFlow(MusicState())
     val state = _state.asStateFlow()
 
+    /** What this app plays itself, and what the other one does */
+    private var own = MusicState()
+    private var other: MusicState? = null
+    private val showsOther get() = _state.value.app != null
+
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
 
     /** Position in the current track in milliseconds */
     val positionMs: Long get() =
-        if (YouTubePlayer.isActive) YouTubePlayer.positionMs else controller?.currentPosition ?: 0L
+        when {
+            showsOther -> AppMusic.positionMs
+            YouTubePlayer.isActive -> YouTubePlayer.positionMs
+            else -> controller?.currentPosition ?: 0L
+        }
+
+    private fun setOwn(state: MusicState) {
+        own = state
+        update()
+    }
+
+    private fun update() {
+        val shown = other?.takeIf {
+            it.app?.songs != PlayingApp.Songs.NONE &&
+                    (own.track == null || !own.playing && !own.loading && (it.playing || it.loading))
+        }
+        _state.value = shown ?: own
+    }
+
+    /** @param state null if no other app is connected */
+    internal fun onAppState(state: MusicState?) {
+        other = state
+        update()
+    }
+
+    /**
+     * Another app is going to play. A paused player would only get in the way: Android would send the media
+     * buttons here, because the sounds of the game come from this app as well.
+     */
+    internal fun makeWay(context: Context) {
+        YouTubePlayer.close()
+        letGo()
+        setOwn(MusicState())
+        val app = context.applicationContext
+        app.stopService(Intent(app, MusicService::class.java))
+    }
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish(player)
@@ -78,9 +122,16 @@ object MusicPlayer {
         }
     }
 
+    /** The service was stopped, for example in the notification */
+    private val ended = object : MediaController.Listener {
+        override fun onDisconnected(controller: MediaController) {
+            if (MusicPlayer.controller === controller) disconnect()
+        }
+    }
+
     /** @param state null once the player has closed */
     internal fun onYouTubeState(state: MusicState?) {
-        _state.value = state ?: MusicState()
+        setOwn(state ?: MusicState())
         if (state == null) controller?.let(::publish)
     }
 
@@ -89,7 +140,7 @@ object MusicPlayer {
         val track = player.currentMediaItem?.toTrack()?.let { track ->
             if (track.isRadio) track.withCurrentTitle(player.mediaMetadata.title?.toString()) else track
         }
-        _state.value = MusicState(
+        val state = MusicState(
             track = track,
             playing = player.isPlaying,
             loading = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
@@ -98,6 +149,7 @@ object MusicPlayer {
             shuffle = player.shuffleModeEnabled,
             repeatMode = player.repeatMode
         )
+        setOwn(state)
     }
 
     /** Connects if necessary, then runs [action]. The service starts on the first call */
@@ -107,7 +159,7 @@ object MusicPlayer {
         val app = context.applicationContext
         val pending = future?.takeIf { !it.isDone } ?: MediaController.Builder(
             app, SessionToken(app, ComponentName(app, MusicService::class.java))
-        ).buildAsync().also { future = it }
+        ).setListener(ended).buildAsync().also { future = it }
         pending.addListener({
             val connected = runCatching { pending.get() }
                 .onFailure { Logger.warning(TAG, "Cannot reach the music service", it) }
@@ -123,20 +175,31 @@ object MusicPlayer {
 
     /** Lets go of the service, music goes on */
     fun disconnect() {
-        future?.let { MediaController.releaseFuture(it) }
-        future = null
-        controller = null
-        if (!YouTubePlayer.isActive) _state.value = MusicState()
+        letGo()
+        if (!YouTubePlayer.isActive) setOwn(MusicState())
     }
 
-    /** Files, songs from YouTube and stations do not share a queue, the chosen one decides */
-    fun play(context: Context, tracks: List<Track>, index: Int) {
+    private fun letGo() {
+        val released = future
+        //first, letting go counts as an end as well
+        future = null
+        controller = null
+        released?.let(MediaController::releaseFuture)
+    }
+
+    /**
+     * Files, songs from YouTube and stations do not share a queue, the chosen one decides
+     * @param inWindow plays a song from YouTube here, even if another app is chosen for that
+     */
+    fun play(context: Context, tracks: List<Track>, index: Int, fromMs: Long = 0L, inWindow: Boolean = false) {
         val chosen = tracks.getOrNull(index) ?: return
         val queue = tracks.filter { it.kind == chosen.kind }
         val start = queue.indexOf(chosen)
+        if (chosen.youTubeId != null && !inWindow && HiddenYouTube.start(context, HiddenSong(queue, start, fromMs))) return
+        HiddenYouTube.onPlay()
         if (chosen.youTubeId != null) {
             controller?.pause()
-            YouTubePlayer.play(queue, start)
+            YouTubePlayer.play(queue, start, fromMs)
             return
         }
         YouTubePlayer.close()
@@ -151,7 +214,7 @@ object MusicPlayer {
         }
     }
 
-    fun toggle(context: Context) = if (YouTubePlayer.isActive) YouTubePlayer.toggle() else connect(context) { player ->
+    fun toggle(context: Context) = if (showsOther) AppMusic.toggle() else if (YouTubePlayer.isActive) YouTubePlayer.toggle() else connect(context) { player ->
         when {
             player.isPlaying -> player.pause()
             player.playbackState == Player.STATE_ENDED -> {
@@ -174,25 +237,27 @@ object MusicPlayer {
         controller?.pause()
     }
 
-    fun next(context: Context) = if (YouTubePlayer.isActive) YouTubePlayer.next() else connect(context) { it.seekToNext(); it.prepare() }
+    fun next(context: Context) = if (showsOther) AppMusic.next() else if (YouTubePlayer.isActive) YouTubePlayer.next() else connect(context) { it.seekToNext(); it.prepare() }
 
-    fun previous(context: Context) = if (YouTubePlayer.isActive) YouTubePlayer.previous() else connect(context) { it.seekToPrevious(); it.prepare() }
+    fun previous(context: Context) = if (showsOther) AppMusic.previous() else if (YouTubePlayer.isActive) YouTubePlayer.previous() else connect(context) { it.seekToPrevious(); it.prepare() }
 
     fun seekTo(positionMs: Long) {
-        if (YouTubePlayer.isActive) YouTubePlayer.seekTo(positionMs) else controller?.seekTo(positionMs)
+        when {
+            showsOther -> AppMusic.seekTo(positionMs)
+            YouTubePlayer.isActive -> YouTubePlayer.seekTo(positionMs)
+            else -> controller?.seekTo(positionMs)
+        }
     }
 
     fun setShuffle(context: Context, enabled: Boolean) {
+        if (showsOther) return AppMusic.setShuffle(enabled)
         MusicSettings.shuffle.save(enabled)
         if (YouTubePlayer.isActive) YouTubePlayer.onModeChange() else connect(context) { it.shuffleModeEnabled = enabled }
     }
 
     fun nextRepeatMode(context: Context) {
-        val mode = when (MusicSettings.repeatMode.getValue()) {
-            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-            else -> Player.REPEAT_MODE_OFF
-        }
+        if (showsOther) return AppMusic.nextRepeatMode()
+        val mode = repeatModeAfter(MusicSettings.repeatMode.getValue())
         MusicSettings.repeatMode.save(mode)
         if (YouTubePlayer.isActive) YouTubePlayer.onModeChange() else connect(context) { it.repeatMode = mode }
     }
@@ -211,4 +276,10 @@ object MusicPlayer {
             if (player.getMediaItemAt(index).mediaId == trackId) player.removeMediaItem(index)
         }
     }
+}
+
+internal fun repeatModeAfter(mode: Int): Int = when (mode) {
+    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+    else -> Player.REPEAT_MODE_OFF
 }

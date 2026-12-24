@@ -19,61 +19,80 @@
 package com.movtery.zalithlauncher.ui.screens.game.elements
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.BoxWithConstraintsScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.music.HiddenYouTube
 import com.movtery.zalithlauncher.music.MusicPlayer
 import com.movtery.zalithlauncher.music.MusicState
 import com.movtery.zalithlauncher.music.YouTubePlayer
 import com.movtery.zalithlauncher.music.youTubeId
+import com.movtery.zalithlauncher.setting.MusicSettings
 import com.movtery.zalithlauncher.ui.components.MarqueeText
+import com.movtery.zalithlauncher.ui.components.MusicAppQuestion
 import com.movtery.zalithlauncher.ui.components.PauseYouTubeWhenLeaving
 import com.movtery.zalithlauncher.ui.components.YouTubePlayerMinSize
 import com.movtery.zalithlauncher.ui.components.YouTubePlayerView
 import com.movtery.zalithlauncher.ui.screens.content.settings.NextButton
 import com.movtery.zalithlauncher.ui.screens.content.settings.PlayButton
 import com.movtery.zalithlauncher.ui.screens.content.settings.PreviousButton
-import com.movtery.zalithlauncher.ui.theme.cardColor
+import com.movtery.zalithlauncher.ui.theme.glass.LocalOnGlassOverlay
+import com.movtery.zalithlauncher.ui.theme.glass.glassTileRim
+import com.movtery.zalithlauncher.ui.theme.glass.isGlassEnabled
 import com.movtery.zalithlauncher.ui.theme.onCardColor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-private val BarHeight = 38.dp
+private val BarWidth = 160.dp
+private val BarHeight = 32.dp
+internal val BarButtonSize = 28.dp
+internal val FloatingMargin = 8.dp
+private val Gap = 6.dp
+
+/** The bar goes away completely after this time. Opening the game menu brings it back */
+private const val BAR_MS = 4_000L
 
 /** How long a paused song keeps its page */
 private const val BREAK_MS = 20_000L
@@ -81,7 +100,9 @@ private const val BREAK_MS = 20_000L
 /**
  * The picture of the playing song from YouTube. YouTube wants it to be visible and uncovered while
  * it plays, so it lies above everything else and moves to the free middle while the menu is open.
+ * The buttons float next to it on a pill of their own, which goes away after a moment.
  * As soon as the music pauses it gives the screen back to the game. The menu lets it go on.
+ * It is as small as allowed, and [HiddenYouTube] hands the song to an app that needs no window.
  */
 @Composable
 fun YouTubePlayerWindow(
@@ -89,7 +110,9 @@ fun YouTubePlayerWindow(
     modifier: Modifier = Modifier,
     player: MusicState = MusicPlayer.state.collectAsStateWithLifecycle().value
 ) {
-    val track = player.track?.takeIf { it.youTubeId != null } ?: return
+    val context = LocalContext.current
+    MusicAppQuestion()
+    player.track?.takeIf { it.youTubeId != null } ?: return
     PauseYouTubeWhenLeaving()
     val showing = player.playing || player.loading || player.failed
     //a browser takes a lot of memory from the game, it is only kept for a short break
@@ -99,109 +122,160 @@ fun YouTubePlayerWindow(
         keep = showing
     }
     if (!showing && !keep) return
+
+    var barWanted by remember { mutableStateOf(true) }
+    var touches by remember { mutableIntStateOf(0) }
+    LaunchedEffect(touches, showing, menuOpen) {
+        barWanted = true
+        delay(BAR_MS)
+        barWanted = false
+    }
+    val barOpen = barWanted || menuOpen || player.failed
+    val barAlpha by animateFloatAsState(if (barOpen && showing) 1f else 0f)
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        //has to fit between the two sides of the menu
-        val extraWidth = if (maxWidth < 840.dp) 0.dp else 32.dp
-        FloatingWindow(
-            size = if (showing) DpSize(YouTubePlayerMinSize + extraWidth, YouTubePlayerMinSize + BarHeight) else DpSize.Zero,
-            centered = menuOpen
-        ) { drag ->
-            YouTubePlayerView(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+        val sizes = with(LocalDensity.current) {
+            WindowSizes(
+                screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()),
+                picture = YouTubePlayerMinSize.toPx(),
+                bar = BarHeight.toPx(),
+                margin = FloatingMargin.toPx(),
+                gap = Gap.toPx()
             )
-            WindowBar(modifier = drag) {
-                MarqueeText(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp),
-                    text = if (player.failed) stringResource(R.string.music_playback_failed) else track.title,
-                    style = MaterialTheme.typography.labelMedium
-                )
-                val button = Modifier.size(32.dp)
-                PreviousButton(button)
-                PlayButton(player, button)
-                NextButton(button)
-                BarButton(R.drawable.ic_close, stringResource(R.string.generic_close), onClick = YouTubePlayer::close)
+        }
+        var place by remember { mutableStateOf(MusicSettings.windowPlace.getValue()) }
+        val at = if (menuOpen) sizes.middle else sizes.positionOf(place)
+        Surface(
+            modifier = Modifier
+                .offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
+                .size(if (showing) YouTubePlayerMinSize else 0.dp),
+            shape = MaterialTheme.shapes.medium,
+            color = Color.Transparent,
+            shadowElevation = if (showing) 4.dp else 0.dp
+        ) {
+            YouTubePlayerView(modifier = Modifier.fillMaxSize())
+        }
+        if (barAlpha > 0f) {
+            val currentSizes by rememberUpdatedState(sizes)
+            val save = { MusicSettings.windowPlace.save(place) }
+            ButtonPill(
+                modifier = Modifier
+                    .offset { IntOffset((at.x + (YouTubePlayerMinSize - BarWidth).toPx() / 2).roundToInt(), sizes.barTop(at).roundToInt()) }
+                    .size(width = BarWidth, height = BarHeight)
+                    .alpha(barAlpha)
+                    .pointerInput(menuOpen) {
+                        if (menuOpen) return@pointerInput
+                        detectDragGestures(onDragEnd = save, onDragCancel = save) { change, amount ->
+                            change.consume()
+                            place = currentSizes.moved(place, amount)
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            touches++
+                        }
+                    }
+            ) {
+                BarButtons(player, onHide = { HiddenYouTube.hide(context) })
             }
         }
     }
 }
 
-/** @param content gets the modifier for the part that moves the window */
-@Composable
-private fun BoxWithConstraintsScope.FloatingWindow(
-    size: DpSize,
-    centered: Boolean = false,
-    content: @Composable ColumnScope.(drag: Modifier) -> Unit
-) {
-    var position by remember { mutableStateOf<Offset?>(null) }
-    val density = LocalDensity.current
-    val margin = with(density) { 8.dp.toPx() }
-    val free = with(density) {
-        Offset(
-            (constraints.maxWidth - size.width.toPx() - margin).coerceAtLeast(margin),
-            (constraints.maxHeight - size.height.toPx() - margin).coerceAtLeast(margin)
-        )
-    }
-    val corner = Offset(free.x, margin)
-    fun place(offset: Offset) = Offset(offset.x.coerceIn(margin, free.x), offset.y.coerceIn(margin, free.y))
-    val drag = Modifier.pointerInput(free, centered) {
-        if (centered) return@pointerInput
-        detectDragGestures { change, amount ->
-            change.consume()
-            position = place((position ?: corner) + amount)
-        }
-    }
-    Surface(
-        modifier = Modifier
-            .offset {
-                val at = if (centered) Offset((free.x + margin) / 2, free.y / 2) else place(position ?: corner)
-                IntOffset(at.x.roundToInt(), at.y.roundToInt())
-            }
-            .size(size),
-        shape = MaterialTheme.shapes.medium,
-        color = Color.Transparent,
-        contentColor = onCardColor(),
-        shadowElevation = if (size == DpSize.Zero) 0.dp else 4.dp
-    ) {
-        Column { content(drag) }
-    }
-}
+/** Room in which something of [item] size can be moved, in pixels */
+internal open class FloatingArea(screen: Size, item: Size, private val margin: Float) {
+    private val free = Offset(
+        (screen.width - item.width - 2 * margin).coerceAtLeast(0f),
+        (screen.height - item.height - 2 * margin).coerceAtLeast(0f)
+    )
 
-/** Not made of glass: that keeps copying the game behind it, which costs too much for a window that stays open */
-@Composable
-private fun WindowBar(
-    modifier: Modifier,
-    content: @Composable RowScope.() -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(BarHeight)
-            .background(cardColor(false).copy(alpha = 1f))
-            .then(modifier)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
+    /** @param place share of the free space to the left and above, the same on every screen */
+    fun positionOf(place: Offset) = Offset(margin + free.x * place.x, margin + free.y * place.y)
+
+    fun moved(place: Offset, by: Offset) = Offset(
+        (if (free.x > 0f) place.x + by.x / free.x else 0f).coerceIn(0f, 1f),
+        (if (free.y > 0f) place.y + by.y / free.y else 0f).coerceIn(0f, 1f)
     )
 }
 
+/** Where the picture and its buttons go */
+internal class WindowSizes(
+    private val screen: Size,
+    private val picture: Float,
+    private val bar: Float,
+    margin: Float,
+    private val gap: Float
+) : FloatingArea(screen, Size(picture, picture), margin) {
+    /** Between the two sides of the menu, together with the buttons */
+    val middle = Offset((screen.width - picture) / 2, ((screen.height - picture - gap - bar) / 2).coerceAtLeast(0f))
+
+    /** Below the picture, or above it where there is no room. Never on it, YouTube does not allow that */
+    fun barTop(picture: Offset): Float {
+        val below = picture.y + this.picture + gap
+        return if (below + bar <= screen.height) below else picture.y - gap - bar
+    }
+}
+
 @Composable
-private fun BarButton(
+private fun RowScope.BarButtons(player: MusicState, onHide: () -> Unit) {
+    val button = Modifier.size(BarButtonSize)
+    if (player.failed) {
+        MarqueeText(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 4.dp),
+            text = stringResource(R.string.music_playback_failed),
+            style = MaterialTheme.typography.labelMedium
+        )
+    } else {
+        PreviousButton(button)
+        PlayButton(player, button)
+    }
+    NextButton(button)
+    if (!player.failed) BarButton(R.drawable.ic_visibility_off_outlined, stringResource(R.string.music_hide_window), onClick = onHide)
+    BarButton(R.drawable.ic_close, stringResource(R.string.generic_close), onClick = YouTubePlayer::close)
+}
+
+/** Looks like glass, but does not blur the game: that costs too much for something above a running game */
+@Composable
+internal fun ButtonPill(
+    modifier: Modifier,
+    start: Dp = 8.dp,
+    content: @Composable RowScope.() -> Unit
+) {
+    val glass = isGlassEnabled()
+    val shape = if (glass) CircleShape else MaterialTheme.shapes.medium
+    CompositionLocalProvider(LocalOnGlassOverlay provides glass) {
+        Surface(
+            modifier = modifier.glassTileRim(shape),
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (glass) 0.62f else 1f),
+            contentColor = onCardColor()
+        ) {
+            Row(
+                modifier = Modifier.padding(start = start, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+internal fun BarButton(
     @DrawableRes icon: Int,
     description: String,
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     IconButton(
-        modifier = Modifier.size(34.dp),
+        modifier = Modifier.size(BarButtonSize),
         enabled = enabled,
         onClick = onClick
     ) {
         Icon(
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
             painter = painterResource(icon),
             contentDescription = description
         )

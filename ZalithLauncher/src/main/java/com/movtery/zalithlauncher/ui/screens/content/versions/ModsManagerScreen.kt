@@ -508,6 +508,9 @@ fun ModsManagerScreen(
         LaunchedEffect(Unit) {
             contentManager.checkCountAndRefresh()
         }
+        LaunchedEffect(Unit) {
+            eventViewModel.events.collect { if (it is EventViewModel.Event.ModsChanged) contentManager.refresh() }
+        }
 
         DeleteAllOperation(
             operation = viewModel.deleteAllOperation,
@@ -626,6 +629,7 @@ fun ModsManagerScreen(
                         contentManager.clearSelection()
                     },
                     swapToDownload = swapToDownload,
+                    onCheckMods = { eventViewModel.sendEvent(EventViewModel.Event.CheckMods(version)) },
                     refresh = { contentManager.refresh() },
                     submitError = submitError,
                     enabled = loadingState is LoadingState.None,
@@ -718,6 +722,7 @@ private fun ModsActionsHeader(
     onSelectAll: () -> Unit,
     onClearModsSelected: () -> Unit,
     swapToDownload: () -> Unit,
+    onCheckMods: () -> Unit,
     refresh: () -> Unit,
     submitError: (ErrorViewModel.ThrowableMessage) -> Unit = {},
     inputFieldColor: Color = itemColor(),
@@ -925,6 +930,13 @@ private fun ModsActionsHeader(
                         onClick = swapToDownload,
                         painter = painterResource(R.drawable.ic_download_2_filled),
                         text = stringResource(R.string.generic_download),
+                        enabled = enabled,
+                    )
+
+                    if (hasModLoader) IconTextButton(
+                        onClick = onCheckMods,
+                        painter = painterResource(R.drawable.ic_build_outlined),
+                        text = stringResource(R.string.mod_check_button),
                         enabled = enabled,
                     )
 

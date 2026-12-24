@@ -26,10 +26,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,7 +72,10 @@ fun curseForgeKeySummary(): String {
 internal fun CurseForgeKeyNotice(
     message: AndroidStringText,
     onSaved: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Search page of the website, null where it is of no help */
+    websiteUrl: String? = null,
+    isModpack: Boolean = false
 ) {
     var showDialog by remember { mutableStateOf(false) }
     if (showDialog) {
@@ -81,25 +88,51 @@ internal fun CurseForgeKeyNotice(
         contentAlignment = Alignment.Center
     ) {
         BackgroundCard(
-            modifier = Modifier.widthIn(max = 400.dp),
+            modifier = Modifier.widthIn(max = 440.dp),
             shape = MaterialTheme.shapes.extraLarge
         ) {
             Column(
-                modifier = Modifier.padding(all = 16.dp),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(all = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                //works for everyone, a key of one's own is the exception
+                if (websiteUrl != null) {
+                    Text(
+                        text = stringResource(R.string.website_text),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    CurseForgeWebsite(url = websiteUrl)
+                    HorizontalDivider()
+                }
                 AndroidStringText(
                     text = message,
+                    textAlign = TextAlign.Center,
+                    style = if (websiteUrl != null) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium
+                )
+                if (isModpack) Text(
+                    text = stringResource(R.string.website_modpack_text),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onSaved) {
-                        Text(text = stringResource(R.string.generic_refresh))
-                    }
-                    Button(onClick = { showDialog = true }) {
-                        Text(text = stringResource(R.string.api_key_enter))
+                    if (websiteUrl != null) {
+                        TextButton(onClick = onSaved) {
+                            Text(text = stringResource(R.string.generic_refresh))
+                        }
+                        TextButton(onClick = { showDialog = true }) {
+                            Text(text = stringResource(R.string.api_key_enter))
+                        }
+                    } else {
+                        FilledTonalButton(onClick = onSaved) {
+                            Text(text = stringResource(R.string.generic_refresh))
+                        }
+                        Button(onClick = { showDialog = true }) {
+                            Text(text = stringResource(R.string.api_key_enter))
+                        }
                     }
                 }
             }

@@ -85,15 +85,33 @@ internal data class SavedStation(
     )
 }
 
+/** Everything about a song from Audius except the music, which is always streamed */
+@Serializable
+internal data class SavedSong(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val durationMs: Long,
+    val stream: String,
+    val cover: String? = null,
+    val page: String? = null
+) {
+    fun toTrack() = Track(
+        id = AUDIUS_PREFIX + id, title = title, artist = artist, durationMs = durationMs,
+        uri = stream, coverUri = cover, pageUrl = page
+    )
+}
+
 /**
  * Songs in the launcher's own music folder: imported, or simply copied there. And links to songs on
- * YouTube and to radio stations
+ * Audius and YouTube and to radio stations
  */
 object MusicLibrary {
     private val directory: File get() = File(PathManager.DIR_FILES_EXTERNAL, "music")
     private val index: File get() = File(directory, ".library.json")
     private val videoIndex: File get() = File(directory, ".youtube.json")
     private val stationIndex: File get() = File(directory, ".radio.json")
+    private val songIndex: File get() = File(directory, ".audius.json")
 
     private val mutex = Mutex()
     private val _tracks = MutableStateFlow<List<Track>>(emptyList())
@@ -144,7 +162,18 @@ object MusicLibrary {
             .onFailure { Logger.warning(TAG, "Failed to save the stations", it) }
     }
 
-    /** Remembers songs from YouTube and stations. Only the links are kept, never the music */
+    private fun Track.toSavedSong() = SavedSong(checkNotNull(audiusId), title, artist, durationMs, uri, coverUri, pageUrl)
+
+    private fun readSongs(): List<SavedSong> = runCatching {
+        GLOBAL_JSON.decodeFromString<List<SavedSong>>(songIndex.readText())
+    }.getOrDefault(emptyList())
+
+    private fun writeSongs(songs: List<SavedSong>) {
+        runCatching { songIndex.writeText(GLOBAL_JSON.encodeToString(songs)) }
+            .onFailure { Logger.warning(TAG, "Failed to save the songs from Audius", it) }
+    }
+
+    /** Remembers songs from Audius and YouTube and stations. Only the links are kept, never the music */
     suspend fun save(tracks: List<Track>) = mutex.withLock {
         withContext(Dispatchers.IO) {
             directory.mkdirs()
@@ -154,6 +183,8 @@ object MusicLibrary {
             if (added.isNotEmpty()) writeVideos(readVideos().filter { it.id !in ids } + added)
             val stations = tracks.filter { it.isRadio }.map { it.toSavedStation() }
             if (stations.isNotEmpty()) writeStations((stations + readStations()).distinctBy { it.id })
+            val songs = tracks.filter { it.audiusId != null }.map { it.toSavedSong() }
+            if (songs.isNotEmpty()) writeSongs((songs + readSongs()).distinctBy { it.id })
             scan()
         }
     }
@@ -171,7 +202,8 @@ object MusicLibrary {
         if (stored.toSet() != known.values.toSet()) writeIndex(stored)
         val now = System.currentTimeMillis()
         _tracks.value = (
-            stored.map { it.toTrack() } + readVideos().map { it.toTrack(now) } + readStations().map { it.toTrack() }
+            stored.map { it.toTrack() } + readVideos().map { it.toTrack(now) } + readStations().map { it.toTrack() } +
+                    readSongs().map { it.toTrack() }
         ).sortedBy { it.title.lowercase() }
     }
 
@@ -268,9 +300,11 @@ object MusicLibrary {
         withContext(Dispatchers.IO) {
             val video = track.youTubeId
             val station = track.stationId
+            val song = track.audiusId
             when {
                 video != null -> writeVideos(readVideos().filter { it.id != video })
                 station != null -> writeStations(readStations().filter { it.id != station })
+                song != null -> writeSongs(readSongs().filter { it.id != song })
                 else -> {
                     File(directory, track.id).delete()
                     coverOf(track.id).delete()

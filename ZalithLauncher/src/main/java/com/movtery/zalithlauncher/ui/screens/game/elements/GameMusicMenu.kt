@@ -42,11 +42,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,22 +57,31 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.music.AudiusApi
+import com.movtery.zalithlauncher.music.HiddenYouTube
 import com.movtery.zalithlauncher.music.MusicLibrary
 import com.movtery.zalithlauncher.music.MusicPlayer
 import com.movtery.zalithlauncher.music.MusicSearchViewModel
 import com.movtery.zalithlauncher.music.MusicService
 import com.movtery.zalithlauncher.music.MusicState
+import com.movtery.zalithlauncher.music.PhoneMusic
+import com.movtery.zalithlauncher.music.PlayingApp
 import com.movtery.zalithlauncher.music.RadioApi
 import com.movtery.zalithlauncher.music.SearchState
 import com.movtery.zalithlauncher.music.Track
 import com.movtery.zalithlauncher.music.formatTrackTime
+import com.movtery.zalithlauncher.music.youTubeId
 import com.movtery.zalithlauncher.setting.MusicSettings
+import com.movtery.zalithlauncher.setting.MusicSource
 import com.movtery.zalithlauncher.setting.unit.floatRange
+import com.movtery.zalithlauncher.ui.components.FollowMusicApp
 import com.movtery.zalithlauncher.ui.components.MarqueeText
 import com.movtery.zalithlauncher.ui.components.MenuSliderLayout
+import com.movtery.zalithlauncher.ui.components.MenuSwitchButton
 import com.movtery.zalithlauncher.ui.components.MusicSearchFailure
 import com.movtery.zalithlauncher.ui.components.MusicSearchField
 import com.movtery.zalithlauncher.ui.components.lazyScrollWithBar
+import com.movtery.zalithlauncher.ui.components.musicAppName
 import com.movtery.zalithlauncher.ui.screens.content.settings.PlayerControls
 import com.movtery.zalithlauncher.ui.screens.content.settings.TrackCover
 import com.movtery.zalithlauncher.ui.theme.cardColor
@@ -79,7 +90,7 @@ import com.movtery.zalithlauncher.ui.theme.onCardColor
 import kotlinx.coroutines.launch
 
 /** Whether the player runs in the launcher's process. Connecting to it would start that process again */
-private fun isMusicServiceRunning(context: Context): Boolean {
+internal fun isMusicServiceRunning(context: Context): Boolean {
     val manager = context.getSystemService(ActivityManager::class.java) ?: return false
     //deprecated because it only lists the app's own services, which is all that is needed
     @Suppress("DEPRECATION")
@@ -92,9 +103,12 @@ private fun isMusicServiceRunning(context: Context): Boolean {
 fun GameMusicPage(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val radio = MusicSettings.radioInGame.state
-    val songs = viewModel(key = "MusicSearch") { MusicSearchViewModel() }
+    val source = MusicSettings.sourceInGame.state
+    val songs = viewModel(key = "AudiusSearch") { MusicSearchViewModel(AudiusApi::load) }
+    val videos = viewModel(key = "MusicSearch") { MusicSearchViewModel() }
     val stations = viewModel(key = "RadioSearch") { MusicSearchViewModel(RadioApi::load) }
+    val phone = viewModel(key = "PhoneSearch") { MusicSearchViewModel(PhoneMusic::load) }
+    val phoneAllowed = remember { PhoneMusic.isAllowed(context) }
     val player by MusicPlayer.state.collectAsStateWithLifecycle()
     val library by MusicLibrary.tracks.collectAsStateWithLifecycle()
 
@@ -102,18 +116,35 @@ fun GameMusicPage(modifier: Modifier = Modifier) {
         if (isMusicServiceRunning(context)) MusicPlayer.connect(context)
         MusicLibrary.refresh()
     }
-    LaunchedEffect(radio) {
-        if (radio && stations.state == null) stations.search()
+    LaunchedEffect(source) {
+        when (source) {
+            MusicSource.AUDIUS -> if (songs.state == null) songs.search()
+            //searches are scarce
+            MusicSource.YOUTUBE -> Unit
+            MusicSource.RADIO -> if (stations.state == null) stations.search()
+            MusicSource.PHONE -> if (phoneAllowed && phone.state == null) phone.search()
+        }
     }
+    FollowMusicApp()
 
     GameMusicContent(
         modifier = modifier,
-        search = if (radio) stations else songs,
-        radio = radio,
+        search = when (source) {
+            MusicSource.AUDIUS -> songs
+            MusicSource.YOUTUBE -> videos
+            MusicSource.RADIO -> stations
+            MusicSource.PHONE -> phone
+        },
+        source = source,
+        phoneAllowed = phoneAllowed,
         player = player,
         library = library,
         onPlay = { tracks, index -> MusicPlayer.play(context, tracks, index) },
-        onSave = { track -> scope.launch { MusicLibrary.save(listOf(track)) } }
+        onSave = { track -> scope.launch { MusicLibrary.save(listOf(track)) } },
+        hidden = HiddenYouTube.song?.track,
+        onHide = { HiddenYouTube.hide(context) },
+        onShow = { HiddenYouTube.show(context) },
+        onChangeApp = { HiddenYouTube.change(context) }
     )
 }
 
@@ -125,7 +156,12 @@ internal fun GameMusicContent(
     onPlay: (List<Track>, Int) -> Unit,
     onSave: (Track) -> Unit,
     modifier: Modifier = Modifier,
-    radio: Boolean = false
+    source: MusicSource = MusicSource.AUDIUS,
+    phoneAllowed: Boolean = true,
+    hidden: Track? = null,
+    onHide: () -> Unit = {},
+    onShow: () -> Unit = {},
+    onChangeApp: () -> Unit = {}
 ) {
     val color = cardColor(false)
     val contentColor = onCardColor()
@@ -175,7 +211,8 @@ internal fun GameMusicContent(
                                 text = when {
                                     track == null -> stringResource(R.string.music_nothing_playing_hint)
                                     player.failed -> stringResource(R.string.music_playback_failed)
-                                    else -> track.artist
+                                    player.app?.songs == PlayingApp.Songs.HIDDEN -> stringResource(R.string.music_app_hidden)
+                                    else -> listOfNotNull(track.artist, player.app?.label).filter { it.isNotEmpty() }.joinToString(" · ")
                                 },
                                 style = MaterialTheme.typography.labelSmall
                             )
@@ -186,7 +223,17 @@ internal fun GameMusicContent(
             }
         }
 
-        item(key = "volume") {
+        val pictureShown = player.track?.youTubeId != null && (player.playing || player.loading)
+        if (pictureShown || hidden != null) item(key = "hiding") {
+            HidingButton(
+                icon = painterResource(if (pictureShown) R.drawable.ic_visibility_off_outlined else R.drawable.ic_visibility_outlined),
+                text = stringResource(if (pictureShown) R.string.music_hide_window else R.string.music_show_window),
+                onClick = if (pictureShown) onHide else onShow
+            )
+        }
+
+        //other apps follow the volume of the phone, just like the game
+        if (player.app == null) item(key = "volume") {
             MenuSliderLayout(
                 modifier = Modifier.fillMaxWidth(),
                 title = stringResource(R.string.music_volume),
@@ -209,23 +256,32 @@ internal fun GameMusicContent(
         item(key = "search") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 MenuTileRow {
-                    LimitChip(
-                        modifier = Modifier.weight(1f),
-                        text = "YouTube",
-                        selected = !radio,
-                        onClick = { MusicSettings.radioInGame.save(false) }
-                    )
-                    LimitChip(
-                        modifier = Modifier.weight(1f),
-                        text = stringResource(R.string.music_tab_radio),
-                        selected = radio,
-                        onClick = { MusicSettings.radioInGame.save(true) }
-                    )
+                    MusicSource.entries.forEach {
+                        LimitChip(
+                            modifier = Modifier.weight(1f),
+                            text = stringResource(it.nameRes),
+                            selected = it == source,
+                            onClick = { MusicSettings.sourceInGame.save(it) }
+                        )
+                    }
                 }
-                MusicSearchField(
+                if (source == MusicSource.PHONE && !phoneAllowed) Hint(R.string.music_phone_access_game)
+                else MusicSearchField(
                     modifier = Modifier.fillMaxWidth(),
                     search = search,
-                    hint = if (radio) R.string.music_radio_hint else R.string.music_search_hint
+                    hint = source.hintRes
+                )
+                if (source == MusicSource.YOUTUBE) HidingButton(
+                    icon = painterResource(R.drawable.ic_music_note),
+                    text = stringResource(R.string.music_app_main, musicAppName()),
+                    onClick = onChangeApp
+                ) else MenuSwitchButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    text = stringResource(R.string.music_bar),
+                    switch = MusicSettings.barInGame.state,
+                    onSwitch = { MusicSettings.barInGame.save(it) },
+                    color = color,
+                    contentColor = contentColor
                 )
             }
         }
@@ -268,7 +324,7 @@ internal fun GameMusicContent(
                 val saved = library.map { it.id }.toSet()
                 tracks("result", state.tracks, player, color, contentColor, onPlay) { track ->
                     val known = track.id in saved
-                    IconButton(modifier = Modifier.size(32.dp), enabled = !known, onClick = { onSave(track) }) {
+                    if (source != MusicSource.PHONE) IconButton(modifier = Modifier.size(32.dp), enabled = !known, onClick = { onSave(track) }) {
                         Icon(
                             modifier = Modifier.size(18.dp),
                             painter = painterResource(if (known) R.drawable.ic_check else R.drawable.ic_add),
@@ -285,6 +341,41 @@ internal fun GameMusicContent(
         }
         if (library.isEmpty()) item(key = "empty") { Hint(R.string.music_library_empty_game) }
         tracks("track", library, player, color, contentColor, onPlay)
+    }
+}
+
+@Composable
+private fun HidingButton(
+    icon: Painter,
+    text: String,
+    onClick: () -> Unit
+) {
+    val shape = MaterialTheme.shapes.large
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassTileRim(shape),
+        shape = shape,
+        color = cardColor(false),
+        contentColor = onCardColor(),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                modifier = Modifier.size(20.dp),
+                painter = icon,
+                contentDescription = null
+            )
+            MarqueeText(
+                modifier = Modifier.weight(1f),
+                text = text,
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
     }
 }
 

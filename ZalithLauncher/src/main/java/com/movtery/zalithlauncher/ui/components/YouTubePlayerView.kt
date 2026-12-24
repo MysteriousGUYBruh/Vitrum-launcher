@@ -20,6 +20,7 @@ package com.movtery.zalithlauncher.ui.components
 
 import android.view.View
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.music.YouTubePlayer
 import com.movtery.zalithlauncher.music.isWebViewAvailable
+import com.movtery.zalithlauncher.setting.MusicSettings
 
 /** Smallest player that YouTube allows. Nothing may cover it either */
 val YouTubePlayerMinSize = 200.dp
@@ -78,10 +81,14 @@ fun YouTubePlayerView(modifier: Modifier = Modifier) {
 @Composable
 fun PauseYouTubeWhenLeaving() {
     val owner = LocalLifecycleOwner.current
+    val context = LocalContext.current
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> YouTubePlayer.onLeave()
+                Lifecycle.Event.ON_PAUSE -> if (YouTubePlayer.onLeave() && !MusicSettings.leaveHintShown.getValue()) {
+                    MusicSettings.leaveHintShown.save(true)
+                    Toast.makeText(context, R.string.music_leave_hint, Toast.LENGTH_LONG).show()
+                }
                 Lifecycle.Event.ON_RESUME -> YouTubePlayer.onReturn()
                 else -> Unit
             }

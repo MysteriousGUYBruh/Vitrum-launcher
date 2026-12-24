@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -79,7 +80,7 @@ fun ColorPickerDialog(
 ) {
     val selectedColor by colorController.color
     val selectedHex = remember(selectedColor) {
-        selectedColor.toHex()
+        selectedColor.toHex(showAlpha)
     }
 
     /**
@@ -183,7 +184,7 @@ fun ColorPickerDialog(
 
                                     //初始颜色
                                     Text(
-                                        text = originalColor.toHex(),
+                                        text = originalColor.toHex(showAlpha),
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                     Box(
@@ -290,24 +291,23 @@ fun ColorPickerDialog(
 
 /**
  * 将颜色转换为Hex字符串
+ * @param withAlpha AARRGGBB, otherwise #RRGGBB
  */
-fun Color.toHex(): String {
-    val alpha = (alpha * 255).toInt().toString(16).padStart(2, '0')
-    val red = (red * 255).toInt().toString(16).padStart(2, '0')
-    val green = (green * 255).toInt().toString(16).padStart(2, '0')
-    val blue = (blue * 255).toInt().toString(16).padStart(2, '0')
-    return "$alpha$red$green$blue".uppercase()
-}
+fun Color.toHex(withAlpha: Boolean = true): String =
+    if (withAlpha) "%08X".format(toArgb()) else "#%06X".format(toArgb() and 0xFFFFFF)
 
 /**
  * 将Hex字符串转换为颜色对象
  * 若无法转换，则返回null
  *
- * 支持格式 AARRGGBB 或 RRGGBB
+ * 支持格式 AARRGGBB 或 RRGGBB, also RGB
  */
 fun String.toColorOrNull(): Color? {
-    val hex = this.removePrefix("#")
+    val code = trim().removePrefix("#")
+    val hex = if (code.length == 3) code.map { "$it$it" }.joinToString("") else code
     return try {
+        //a sign would count as a character of the code
+        require(hex.all { it.isLetterOrDigit() })
         val value = hex.toLong(16)
         when (hex.length) {
             6 -> {

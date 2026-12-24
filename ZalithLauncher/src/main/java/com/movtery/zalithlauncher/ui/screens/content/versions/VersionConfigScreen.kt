@@ -43,12 +43,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.game.booster.BoosterMode
+import com.movtery.zalithlauncher.game.booster.modeOfSnapshot
+import com.movtery.zalithlauncher.game.booster.snapshotOf
 import com.movtery.zalithlauncher.game.control.ControlManager
 import com.movtery.zalithlauncher.game.multirt.RuntimesManager
 import com.movtery.zalithlauncher.game.plugin.Plugin
 import com.movtery.zalithlauncher.game.plugin.driver.DriverPluginManager
 import com.movtery.zalithlauncher.game.renderer.ConfigurableRenderer
-import com.movtery.zalithlauncher.game.renderer.LoadedRenderer
 import com.movtery.zalithlauncher.game.renderer.Renderers
 import com.movtery.zalithlauncher.game.renderer.config.RendererConfigChanges
 import com.movtery.zalithlauncher.game.renderer.loadRenderer
@@ -97,9 +99,9 @@ import com.movtery.zalithlauncher.utils.string.isNotEmptyOrBlank
 import com.movtery.zalithlauncher.viewmodel.ErrorViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "VersionConfigScreen"
 
@@ -457,6 +459,8 @@ private fun GameConfigs(
             }
         )
 
+        BoostModeCard(stateful = stateful, modifier = Modifier.fillMaxWidth())
+
         TextInputSettingsCard(
             modifier = Modifier.fillMaxWidth(),
             position = CardPosition.Middle,
@@ -634,4 +638,30 @@ private fun saveConfigAsync(
             )
         }
     }
+}
+
+/** The booster mode of this version, instead of the one for all */
+@Composable
+private fun BoostModeCard(
+    stateful: StatefulVersionConfig,
+    modifier: Modifier = Modifier
+) {
+    val own = stateful.boosterPreset
+    val mode = modeOfSnapshot(own)
+    //what was set by hand inside the game stays in the list as long as it is in use
+    val choices = remember(own) {
+        listOf("") + BoosterMode.entries.mapNotNull { it.preset }.map(::snapshotOf) + listOfNotNull(own.takeIf { mode == BoosterMode.CUSTOM })
+    }
+    ListSettingsCard(
+        modifier = modifier,
+        position = CardPosition.Middle,
+        items = choices,
+        currentId = if (mode == null) "" else own,
+        defaultId = "",
+        title = stringResource(R.string.booster_own_mode),
+        summary = stringResource(R.string.booster_own_mode_summary),
+        getItemText = { stringResource(modeOfSnapshot(it)?.textRes ?: R.string.generic_follow_global) },
+        getItemId = { it },
+        onValueChange = { stateful.boosterPreset = it }
+    )
 }

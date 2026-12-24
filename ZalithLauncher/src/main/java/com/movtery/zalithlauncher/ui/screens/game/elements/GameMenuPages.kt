@@ -19,9 +19,13 @@
 package com.movtery.zalithlauncher.ui.screens.game.elements
 
 import android.text.format.DateFormat
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -33,16 +37,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -61,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.game.booster.BoosterGuard
 import com.movtery.zalithlauncher.game.booster.BoosterMode
@@ -68,18 +77,29 @@ import com.movtery.zalithlauncher.game.booster.DeviceStatus
 import com.movtery.zalithlauncher.game.booster.FrameHold
 import com.movtery.zalithlauncher.game.booster.FrameLimits
 import com.movtery.zalithlauncher.game.booster.FrameStats
+import com.movtery.zalithlauncher.game.booster.LiveTuning
+import com.movtery.zalithlauncher.game.booster.SpeedTestState
+import com.movtery.zalithlauncher.game.booster.TEST_MEASURE_SECONDS
+import com.movtery.zalithlauncher.game.booster.TEST_SETTLE_SECONDS
+import com.movtery.zalithlauncher.game.booster.TestAdvice
+import com.movtery.zalithlauncher.game.booster.TestReport
+import com.movtery.zalithlauncher.game.booster.TestedModes
+import com.movtery.zalithlauncher.game.booster.VersionBoost
 import com.movtery.zalithlauncher.game.booster.applyBoosterMode
 import com.movtery.zalithlauncher.game.booster.cleanMemory
 import com.movtery.zalithlauncher.game.booster.currentBoosterMode
 import com.movtery.zalithlauncher.game.booster.readDeviceStatus
 import com.movtery.zalithlauncher.game.booster.readFrameStats
+import com.movtery.zalithlauncher.game.version.installed.Version
 import com.movtery.zalithlauncher.setting.GameSettings
 import com.movtery.zalithlauncher.setting.RendererSettings
 import com.movtery.zalithlauncher.setting.enums.ResolutionRule
 import com.movtery.zalithlauncher.setting.unit.floatRange
+import com.movtery.zalithlauncher.ui.components.DialogSurface
 import com.movtery.zalithlauncher.ui.components.MarqueeText
 import com.movtery.zalithlauncher.ui.components.MenuSliderLayout
 import com.movtery.zalithlauncher.ui.components.MenuSwitchButton
+import com.movtery.zalithlauncher.ui.components.glassGel
 import com.movtery.zalithlauncher.ui.components.lazyScrollWithBar
 import com.movtery.zalithlauncher.ui.screens.content.elements.DisabledAlpha
 import com.movtery.zalithlauncher.ui.screens.content.settings.StatusItem
@@ -128,7 +148,9 @@ fun MenuTile(
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     Surface(
-        modifier = modifier.then(if (selected) Modifier else Modifier.glassTileRim(shape)),
+        modifier = modifier
+            .glassGel(enabled)
+            .then(if (selected) Modifier else Modifier.glassTileRim(shape)),
         shape = shape,
         color = cardColor(false),
         contentColor = if (danger) colors.error else onCardColor(),
@@ -239,6 +261,8 @@ internal fun GameStatusCard(
 @Composable
 fun GameBoosterPage(
     fps: () -> Int,
+    version: Version,
+    closeScreen: () -> Unit,
     onRefreshWindowSize: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -258,6 +282,7 @@ fun GameBoosterPage(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LiveFpsChart(fps = fps)
                 FrameStatsCard(color, contentColor)
+                ForecastCard(color, contentColor)
             }
         }
 
@@ -283,6 +308,14 @@ fun GameBoosterPage(
                     }
                 }
             }
+        }
+
+        item(key = "own") {
+            OwnModeSwitch(version, color, contentColor, onRefreshWindowSize)
+        }
+
+        item(key = "test") {
+            SpeedTestTile(color, contentColor, closeScreen, onRefreshWindowSize)
         }
 
         item(key = "limit") {
@@ -339,6 +372,10 @@ fun GameBoosterPage(
             )
         }
 
+        item(key = "auto_resolution") {
+            AutoResolutionSwitch(color, contentColor)
+        }
+
         item(key = "clean") {
             CleanMemoryTile(color, contentColor)
         }
@@ -347,6 +384,7 @@ fun GameBoosterPage(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     GameSettings.boosterCooling to R.string.booster_cooling,
+                    GameSettings.boosterHeatWarning to R.string.booster_heat_warning,
                     GameSettings.boosterBattery to R.string.booster_battery_guard,
                     GameSettings.boosterAutoClean to R.string.booster_auto_clean,
                     GameSettings.boosterRest to R.string.booster_rest,
@@ -443,7 +481,7 @@ internal fun LimitChip(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier,
+        modifier = modifier.glassGel(),
         shape = MaterialTheme.shapes.medium,
         color = when {
             selected -> colors.primary
@@ -542,6 +580,275 @@ private fun CleanMemoryTile(
                 } else {
                     Text(text = stringResource(R.string.booster_clean_button))
                 }
+            }
+        }
+    }
+}
+
+/** A look ahead: how long the battery lasts and when the phone gets too hot */
+@Composable
+private fun ForecastCard(
+    color: Color,
+    contentColor: Color
+) {
+    val forecast by BoosterGuard.forecast.collectAsStateWithLifecycle()
+    val shape = MaterialTheme.shapes.large
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassTileRim(shape),
+        shape = shape,
+        color = color,
+        contentColor = contentColor
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StatusItem(
+                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.booster_forecast_battery),
+                value = forecast.batteryMinutes.let { minutes ->
+                    when {
+                        forecast.charging -> stringResource(R.string.booster_forecast_charging)
+                        minutes == null -> stringResource(R.string.booster_forecast_measuring)
+                        minutes < 60 -> stringResource(R.string.booster_forecast_minutes, minutes)
+                        else -> stringResource(R.string.booster_forecast_hours, minutes / 60, minutes % 60)
+                    }
+                }
+            )
+            StatusItem(
+                modifier = Modifier.weight(1f),
+                label = stringResource(R.string.booster_forecast_heat),
+                value = when (val minutes = forecast.hotInMinutes) {
+                    null -> stringResource(R.string.booster_forecast_cool)
+                    0 -> stringResource(R.string.booster_forecast_hot)
+                    else -> stringResource(R.string.booster_forecast_hot_in, minutes)
+                }
+            )
+        }
+    }
+}
+
+/** Keeps the booster apart for the version that is running */
+@Composable
+private fun OwnModeSwitch(
+    version: Version,
+    color: Color,
+    contentColor: Color,
+    onRefreshWindowSize: () -> Unit
+) {
+    var own by remember(version) { mutableStateOf(version.getVersionConfig().boosterPreset.isNotEmpty()) }
+    val scope = rememberCoroutineScope()
+    val mode = currentBoosterMode()
+    val limit = RendererSettings.frameLimit.state
+    val resolution = RendererSettings.resolutionRatio.state
+    LaunchedEffect(own, mode, limit, resolution) {
+        if (!own) return@LaunchedEffect
+        //sliders change a lot while they are pulled
+        delay(500)
+        withContext(Dispatchers.IO) { VersionBoost.remember(version) }
+    }
+    MenuSwitchButton(
+        modifier = Modifier.fillMaxWidth(),
+        text = stringResource(R.string.booster_own_mode_game),
+        switch = own,
+        onSwitch = { value ->
+            own = value
+            scope.launch {
+                withContext(Dispatchers.IO) { VersionBoost.setOwn(version, value) }
+                onRefreshWindowSize()
+            }
+        },
+        color = color,
+        contentColor = contentColor
+    )
+}
+
+@Composable
+private fun AutoResolutionSwitch(
+    color: Color,
+    contentColor: Color
+) {
+    val now by LiveTuning.percent.collectAsStateWithLifecycle()
+    val possible = RendererSettings.resolutionRule.state == ResolutionRule.PERCENTAGE
+    val on = GameSettings.boosterAutoResolution.state && possible
+    MenuSwitchButton(
+        modifier = Modifier.fillMaxWidth(),
+        text = now?.takeIf { on }?.let { stringResource(R.string.booster_auto_resolution_now, it) }
+            ?: stringResource(R.string.booster_auto_resolution),
+        switch = on,
+        onSwitch = { GameSettings.boosterAutoResolution.save(it) },
+        enabled = possible,
+        color = color,
+        contentColor = contentColor
+    )
+}
+
+@Composable
+private fun SpeedTestTile(
+    color: Color,
+    contentColor: Color,
+    closeScreen: () -> Unit,
+    onRefreshWindowSize: () -> Unit
+) {
+    val activity = LocalActivity.current as? ComponentActivity
+    val test by LiveTuning.test.collectAsStateWithLifecycle()
+    val shape = MaterialTheme.shapes.large
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassTileRim(shape),
+        shape = shape,
+        color = color,
+        contentColor = contentColor
+    ) {
+        Column(
+            modifier = Modifier.padding(all = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.booster_test_title),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        modifier = Modifier.alpha(0.75f),
+                        text = stringResource(
+                            if (test is SpeedTestState.Interrupted) R.string.booster_test_interrupted else R.string.booster_test_summary,
+                            TestedModes.size * (TEST_SETTLE_SECONDS + TEST_MEASURE_SECONDS)
+                        ),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                Button(
+                    onClick = {
+                        activity?.lifecycleScope?.let(LiveTuning::startTest)
+                        closeScreen()
+                    }
+                ) {
+                    Text(text = stringResource(R.string.booster_test_start))
+                }
+            }
+            (test as? SpeedTestState.Done)?.report?.let { SpeedTestResults(it, onRefreshWindowSize) }
+        }
+    }
+}
+
+@Composable
+private fun SpeedTestResults(
+    report: TestReport,
+    onRefreshWindowSize: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        report.results.forEach { result ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val best = result.mode == report.best
+                Text(
+                    modifier = Modifier.weight(1f),
+                    text = stringResource(result.mode.textRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (best) FontWeight.Bold else null,
+                    color = if (best) MaterialTheme.colorScheme.primary else Color.Unspecified
+                )
+                Text(
+                    text = stringResource(R.string.booster_test_result, result.average, result.low),
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+        Text(
+            text = stringResource(
+                when (report.advice) {
+                    TestAdvice.SMOOTH -> R.string.booster_test_smooth
+                    TestAdvice.GRAPHICS -> R.string.booster_test_graphics
+                    TestAdvice.PROCESSOR -> R.string.booster_test_processor
+                }
+            ),
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (currentBoosterMode() != report.best) Button(
+            onClick = {
+                applyBoosterMode(report.best)
+                onRefreshWindowSize()
+            }
+        ) {
+            Text(text = stringResource(R.string.booster_test_use, stringResource(report.best.textRes)))
+        }
+    }
+}
+
+/** Above the game while the speed test runs, and with the result once it is over */
+@Composable
+fun BoxScope.SpeedTestOverlay(onRefreshWindowSize: () -> Unit) {
+    val test by LiveTuning.test.collectAsStateWithLifecycle()
+    SpeedTestCard(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = 44.dp),
+        test = test,
+        onRefreshWindowSize = onRefreshWindowSize,
+        onClose = LiveTuning::closeTest
+    )
+}
+
+@Composable
+internal fun SpeedTestCard(
+    test: SpeedTestState,
+    onRefreshWindowSize: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (test is SpeedTestState.Idle) return
+    DialogSurface(
+        modifier = modifier.widthIn(max = 340.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = cardColor(false),
+        contentColor = onCardColor()
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    modifier = Modifier.weight(1f),
+                    text = when (test) {
+                        is SpeedTestState.Running ->
+                            stringResource(R.string.booster_test_running, test.number, test.total, stringResource(test.mode.textRes), test.secondsLeft)
+                        is SpeedTestState.Interrupted -> stringResource(R.string.booster_test_interrupted)
+                        is SpeedTestState.Done -> stringResource(R.string.booster_test_title)
+                        else -> stringResource(R.string.booster_test_waiting)
+                    },
+                    style = MaterialTheme.typography.titleSmall
+                )
+                IconButton(onClick = onClose) {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.generic_close)
+                    )
+                }
+            }
+            when (test) {
+                is SpeedTestState.Running -> LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 8.dp),
+                    progress = {
+                        val seconds = TEST_SETTLE_SECONDS + TEST_MEASURE_SECONDS
+                        (test.number * seconds - test.secondsLeft).toFloat() / (test.total * seconds)
+                    }
+                )
+                is SpeedTestState.Done -> Box(modifier = Modifier.padding(end = 8.dp)) { SpeedTestResults(test.report, onRefreshWindowSize) }
+                else -> Unit
             }
         }
     }

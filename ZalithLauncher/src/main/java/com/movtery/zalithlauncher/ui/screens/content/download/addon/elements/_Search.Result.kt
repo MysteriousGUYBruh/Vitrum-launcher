@@ -130,6 +130,7 @@ fun ResultListLayout(
     swapToDownload: (Platform, projectId: String, iconUrl: String?) -> Unit = { _, _, _ -> },
     installedInfo: ((Platform, projectId: String) -> InstalledMod?)? = null,
     onQuickDownload: ((PlatformSearchData) -> Unit)? = null,
+    websiteUrl: () -> String? = { null },
 ) {
     PullToRefreshLayout(
         modifier = modifier,
@@ -214,7 +215,13 @@ fun ResultListLayout(
                 }
             }
             is SearchAddonState.Error -> if (searchState.needsKey) {
-                CurseForgeKeyNotice(message = searchState.message, onSaved = onReload)
+                val isModpack = classes == PlatformClasses.MOD_PACK
+                CurseForgeKeyNotice(
+                    message = searchState.message,
+                    onSaved = onReload,
+                    websiteUrl = if (isModpack) null else websiteUrl(),
+                    isModpack = isModpack
+                )
             } else {
                 Box(
                     modifier = Modifier

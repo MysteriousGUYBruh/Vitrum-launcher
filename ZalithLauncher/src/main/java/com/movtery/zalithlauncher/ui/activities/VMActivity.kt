@@ -102,6 +102,7 @@ import com.movtery.zalithlauncher.bridge.ZLBridge
 import com.movtery.zalithlauncher.bridge.ZLBridgeStates
 import com.movtery.zalithlauncher.game.account.Account
 import com.movtery.zalithlauncher.game.booster.BoosterGuard
+import com.movtery.zalithlauncher.game.booster.LiveTuning
 import com.movtery.zalithlauncher.game.input.AWTCharSender
 import com.movtery.zalithlauncher.game.input.CharacterSenderStrategy
 import com.movtery.zalithlauncher.game.input.LWJGLCharSender
@@ -167,6 +168,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -591,6 +593,19 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
         }
 
         BoosterGuard.start(this, lifecycleScope)
+        LiveTuning.start(lifecycleScope)
+        lifecycleScope.launch {
+            LiveTuning.percent.drop(1).collect { requestRefreshWindowSize(vmViewModel.screenSize.value) }
+        }
+        lifecycleScope.launch {
+            BoosterGuard.warnings.collect { minutes ->
+                Toast.makeText(
+                    this@VMActivity,
+                    if (minutes == 0) getString(R.string.booster_heat_now) else resources.getQuantityString(R.plurals.booster_heat_soon, minutes, minutes),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
 
         setContent {
             ZalithLauncherTheme {
@@ -748,7 +763,8 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                 this@VMActivity,
                 exitCode,
                 isSignal,
-                session.launcher.getLogFile().absolutePath
+                session.launcher.getLogFile().absolutePath,
+                (session.launcher as? GameLauncher)?.version
             )
         } else {
             //重启启动器
@@ -784,6 +800,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     override fun onStart() {
         super.onStart()
         BoosterGuard.setAway(false)
+        LiveTuning.setAway(false)
         nativeWindowHovered = 1
         applyNativeWindowState()
     }
@@ -791,6 +808,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     override fun onStop() {
         super.onStop()
         BoosterGuard.setAway(true)
+        LiveTuning.setAway(true)
         nativeWindowHovered = 0
         applyNativeWindowState()
     }

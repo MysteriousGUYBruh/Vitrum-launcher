@@ -22,12 +22,14 @@ import kotlin.random.Random
 
 /** Order of the songs, for players that know only one song at a time */
 internal class PlayQueue(private val random: Random = Random) {
-    private var tracks = emptyList<Track>()
+    var tracks = emptyList<Track>()
+        private set
     private var order = emptyList<Int>()
     private var at = 0
     private var shuffled = false
 
     val current: Track? get() = order.getOrNull(at)?.let(tracks::get)
+    val index: Int get() = order.getOrElse(at) { 0 }
     val size: Int get() = tracks.size
 
     fun set(tracks: List<Track>, index: Int, shuffle: Boolean) {

@@ -35,8 +35,8 @@ data class FrameStats(
 )
 
 /** @param times of the latest frames in microseconds */
-internal fun frameStats(times: IntArray, count: Int): FrameStats? {
-    if (count < ENOUGH_FRAMES) return null
+internal fun frameStats(times: IntArray, count: Int, least: Int = ENOUGH_FRAMES): FrameStats? {
+    if (count < least) return null
     val sorted = times.copyOf(count).apply { sort() }
     fun rate(from: Int): Int {
         var sum = 0L

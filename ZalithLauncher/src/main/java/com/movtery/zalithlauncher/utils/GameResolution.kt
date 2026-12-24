@@ -24,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.movtery.zalithlauncher.game.booster.LiveTuning
 import com.movtery.zalithlauncher.setting.RendererSettings
 import com.movtery.zalithlauncher.setting.enums.ResolutionRule
 import kotlin.math.roundToInt
@@ -103,7 +105,7 @@ fun computeGameRenderSize(
 fun computeGameRenderSize(screenSize: IntSize): IntSize = computeGameRenderSize(
     screenSize = screenSize,
     rule = RendererSettings.resolutionRule.flow.value,
-    percentage = RendererSettings.resolutionRatio.flow.value,
+    percentage = LiveTuning.percent.value ?: RendererSettings.resolutionRatio.flow.value,
     customWidth = RendererSettings.customResolutionWidth.flow.value,
     customHeight = RendererSettings.customResolutionHeight.flow.value,
 )
@@ -114,7 +116,7 @@ fun computeGameRenderSize(screenSize: IntSize): IntSize = computeGameRenderSize(
 @Composable
 fun rememberGameRenderSize(screenSize: IntSize): IntSize {
     val rule = RendererSettings.resolutionRule.state
-    val percentage = RendererSettings.resolutionRatio.state
+    val percentage = LiveTuning.percent.collectAsStateWithLifecycle().value ?: RendererSettings.resolutionRatio.state
     val customWidth = RendererSettings.customResolutionWidth.state
     val customHeight = RendererSettings.customResolutionHeight.state
     return remember(screenSize, rule, percentage, customWidth, customHeight) {
@@ -137,7 +139,7 @@ class GameDisplayLayoutState(initialLayout: GameDisplayLayout) {
 @Composable
 fun rememberGameDisplayLayoutState(screenSize: IntSize): GameDisplayLayoutState {
     val rule = RendererSettings.resolutionRule.state
-    val percentage = RendererSettings.resolutionRatio.state
+    val percentage = LiveTuning.percent.collectAsStateWithLifecycle().value ?: RendererSettings.resolutionRatio.state
     val customWidth = RendererSettings.customResolutionWidth.state
     val customHeight = RendererSettings.customResolutionHeight.state
     val layout = remember(screenSize, rule, percentage, customWidth, customHeight) {

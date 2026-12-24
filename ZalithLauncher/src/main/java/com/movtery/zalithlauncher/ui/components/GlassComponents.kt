@@ -38,7 +38,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -50,14 +53,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.movtery.zalithlauncher.setting.LauncherSettings
 import com.movtery.zalithlauncher.ui.screens.content.elements.backgroundGlass
+import com.movtery.zalithlauncher.ui.theme.glass.LocalGlassRail
 import com.movtery.zalithlauncher.ui.theme.glass.LocalOnGlassOverlay
 import com.movtery.zalithlauncher.ui.theme.glass.OVERLAY_TINT_ALPHA
+import com.movtery.zalithlauncher.ui.theme.glass.RailSpot
 import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
 import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
 
@@ -168,14 +174,25 @@ fun GlassNavigationRailItem(
     }
     val defaults = NavigationRailItemDefaults.colors()
     val progress by animateFloatAsState(if (selected) 1f else 0f, PillSpring, label = "RailPill")
+    val rail = LocalGlassRail.current
+    val key = remember { Any() }
+    val select by rememberUpdatedState(onClick)
+    DisposableEffect(rail) {
+        onDispose { rail?.spots?.remove(key) }
+    }
     NavigationRailItem(
         modifier = modifier,
         selected = selected,
         onClick = onClick,
         icon = {
             Box(
-                modifier = Modifier.drawBehind {
-                    if (progress <= 0.01f) return@drawBehind
+                modifier = Modifier.onGloballyPositioned { icon ->
+                    val parent = rail?.coordinates?.takeIf { it.isAttached } ?: return@onGloballyPositioned
+                    val spot = RailSpot(parent.localBoundingBoxOf(icon, clipBounds = false), selected) { select() }
+                    if (rail.spots[key]?.let { it.bounds == spot.bounds && it.selected == selected } != true) rail.spots[key] = spot
+                }.drawBehind {
+                    //the lens is on its way somewhere
+                    if (progress <= 0.01f || rail?.dragAt != null) return@drawBehind
                     val pill = Size(56.dp.toPx() * progress, 32.dp.toPx())
                     drawGlassPill(
                         color = defaults.selectedIndicatorColor,

@@ -107,6 +107,14 @@ fun GameSettingsScreen(
                         summary = stringResource(R.string.settings_game_skip_game_integrity_check_summary)
                     )
 
+                    SwitchSettingsCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        position = CardPosition.Middle,
+                        unit = GameSettings.modCheckOnLaunch,
+                        title = stringResource(R.string.settings_game_mod_check_title),
+                        summary = stringResource(R.string.settings_game_mod_check_summary)
+                    )
+
                     TextInputSettingsCard(
                         modifier = Modifier.fillMaxWidth(),
                         position = CardPosition.Bottom,

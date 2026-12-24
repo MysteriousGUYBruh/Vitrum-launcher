@@ -92,6 +92,7 @@ fun TextRailItem(
 
     Box(
         modifier = modifier
+            .gel(glass && enabled)
             .clip(shape)
             .clickable(enabled = enabled, onClick = onClick)
             .alpha(if (enabled) 1f else DisabledAlpha)

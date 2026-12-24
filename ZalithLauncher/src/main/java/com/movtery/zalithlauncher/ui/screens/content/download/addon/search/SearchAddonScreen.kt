@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -38,18 +39,21 @@ import com.movtery.zalithlauncher.game.download.addon.platform.Platform
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformClasses
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformDisplayLabel
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformFilterCode
-import com.movtery.zalithlauncher.game.download.addon.platform.PlatformSearchFilter
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformSearchData
+import com.movtery.zalithlauncher.game.download.addon.platform.PlatformSearchFilter
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformSearchResult
 import com.movtery.zalithlauncher.game.download.addon.platform.navigatePage
 import com.movtery.zalithlauncher.game.download.addon.platform.nextPage
 import com.movtery.zalithlauncher.game.download.addon.platform.previousPage
 import com.movtery.zalithlauncher.game.download.addon.platform.searchAddons
 import com.movtery.zalithlauncher.game.download.addon.utils.searchMcMods
+import com.movtery.zalithlauncher.game.download.website.curseForgeSearchUrl
+import com.movtery.zalithlauncher.game.download.website.usesCurseForgeWebsite
 import com.movtery.zalithlauncher.game.version.mod.InstalledMod
 import com.movtery.zalithlauncher.game.versioninfo.MinecraftVersion
 import com.movtery.zalithlauncher.game.versioninfo.MinecraftVersions
 import com.movtery.zalithlauncher.game.versioninfo.popularVersions
+import com.movtery.zalithlauncher.music.isWebViewAvailable
 import com.movtery.zalithlauncher.ui.base.BaseScreen
 import com.movtery.zalithlauncher.ui.components.AnimatedDirection
 import com.movtery.zalithlauncher.ui.components.animated
@@ -57,9 +61,11 @@ import com.movtery.zalithlauncher.ui.components.rememberAnimatedContext
 import com.movtery.zalithlauncher.ui.screens.NestedNavKey
 import com.movtery.zalithlauncher.ui.screens.TitledNavKey
 import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.AddonPage
+import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.CurseForgePage
 import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.ResultListLayout
 import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.SearchAddonState
 import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.SearchFilter
+import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.WebsiteRequest
 import com.movtery.zalithlauncher.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +90,10 @@ private class SearchScreenViewModel(
 ): ViewModel() {
     var searchResult by mutableStateOf<SearchAddonState>(SearchAddonState.Searching)
     val pages = mutableStateListOf<AddonPage?>()
+
+    /** Page of the website to show in place of [searchResult], see [usesCurseForgeWebsite] */
+    var website by mutableStateOf<WebsiteRequest?>(null)
+        private set
 
     var searchPlatform by mutableStateOf(initialPlatform)
     var searchFilter by mutableStateOf(PlatformSearchFilter())
@@ -189,6 +199,11 @@ private class SearchScreenViewModel(
 
     fun search() {
         currentSearchJob?.cancel() //取消上一个搜索
+
+        website = if (usesCurseForgeWebsite(searchPlatform, platformClasses) && isWebViewAvailable()) {
+            WebsiteRequest(curseForgeSearchUrl(platformClasses, searchFilter), (website?.number ?: 0) + 1)
+        } else null
+        if (website != null) return
 
         currentSearchJob = viewModelScope.launch {
             searchResult = SearchAddonState.Searching
@@ -301,7 +316,20 @@ fun SearchAddonScreen(
     ) { isVisible ->
         Row {
             val resultCtx = rememberAnimatedContext(isVisible = isVisible)
-            ResultListLayout(
+            val website = viewModel.website
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            if (website != null) CurseForgePage(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .weight(7f)
+                    .animated(resultCtx),
+                request = website,
+                filter = viewModel.searchFilter,
+                isVisible = isVisible,
+                onKeySaved = { viewModel.search() },
+                expanded = expanded,
+                onExpand = { expanded = it }
+            ) else ResultListLayout(
                 modifier = Modifier
                     .fillMaxHeight()
                     .weight(7f)
@@ -314,6 +342,7 @@ fun SearchAddonScreen(
                 swapToDownload = swapToDownload,
                 installedInfo = installedInfo,
                 onQuickDownload = onQuickDownload,
+                websiteUrl = { curseForgeSearchUrl(platformClasses, viewModel.searchFilter) },
                 onPreviousPage = { pageNumber ->
                     previousPage(
                         pageNumber = pageNumber,
@@ -364,7 +393,7 @@ fun SearchAddonScreen(
             val filterCtx = rememberAnimatedContext(isVisible = isVisible)
             val searchedMcMods by viewModel.searchedMcMods.collectAsStateWithLifecycle()
             val searchedVersions by viewModel.searchedVersions.collectAsStateWithLifecycle()
-            SearchFilter(
+            if (website == null || !expanded) SearchFilter(
                 modifier = Modifier
                     .fillMaxHeight()
                     .weight(3f)
@@ -398,7 +427,8 @@ fun SearchAddonScreen(
                         viewModel.searchFilter.copy(sortField = it)
                     )
                 },
-                allCategories = categories,
+                //the website brings its own
+                allCategories = if (viewModel.website != null) emptyList() else categories,
                 categories = viewModel.searchFilter.categories,
                 onCategoryChanged = { categories ->
                     viewModel.researchWithFilter(

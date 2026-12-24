@@ -114,6 +114,7 @@ import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.ListSettin
 import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SettingsCard
 import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SettingsCardColumn
 import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SwitchSettingsCard
+import com.movtery.zalithlauncher.ui.screens.prism.PrismColorSettings
 import com.movtery.zalithlauncher.ui.systemLocaleStringResource
 import com.movtery.zalithlauncher.ui.theme.ColorThemeType
 import com.movtery.zalithlauncher.ui.theme.cardColor
@@ -183,6 +184,7 @@ fun LauncherSettingsScreen(
 
                     //the other style brings its own colors and home screen
                     val prism = isPrismStyle()
+                    val ownWindowColor = prism && LauncherSettings.prismWindowColor.state != 0
                     if (!prism) {
                         EnumSettingsCard(
                             modifier = Modifier.fillMaxWidth(),
@@ -220,7 +222,9 @@ fun LauncherSettingsScreen(
                         unit = LauncherSettings.launcherDarkMode,
                         items = DarkMode.entries,
                         title = stringResource(R.string.settings_launcher_dark_mode_title),
-                        getItemText = { stringResource(it.textRes) }
+                        summary = if (ownWindowColor) stringResource(R.string.prism_colors_dark_mode) else null,
+                        getItemText = { stringResource(it.textRes) },
+                        enabled = !ownWindowColor
                     )
 
                     ListSettingsCard(
@@ -280,6 +284,16 @@ fun LauncherSettingsScreen(
                         unit = LauncherSettings.launcherFullScreen,
                         title = stringResource(R.string.settings_launcher_full_screen_title),
                         summary = stringResource(R.string.settings_launcher_full_screen_summary)
+                    )
+                }
+            }
+
+            if (isPrismStyle()) {
+                AnimatedItem { ctx ->
+                    PrismColorSettings(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animated(ctx)
                     )
                 }
             }

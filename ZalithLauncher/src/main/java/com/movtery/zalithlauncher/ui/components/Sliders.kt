@@ -24,6 +24,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,17 +40,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.ui.screens.content.elements.DisabledAlpha
+import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
 import com.movtery.zalithlauncher.utils.math.addBigDecimal
 import com.movtery.zalithlauncher.utils.math.subtractBigDecimal
 import java.text.DecimalFormat
@@ -112,7 +119,7 @@ fun SimpleTextSlider(
                 modifier = Modifier.weight(1f)
             )
         } else {
-            Slider(
+            GlassableSlider(
                 value = value,
                 enabled = enabled,
                 onValueChange = { changeValue(it, false) },
@@ -211,8 +218,11 @@ fun IndicatorSlider(
     val sliderTopCut = with(LocalDensity.current) { 8.dp.toPx().toInt() }
     /** Slider底部需要裁切的像素 */
     val sliderBottomCut = with(LocalDensity.current) { 6.dp.toPx().toInt() }
+    val glass = isGlassActive()
+    var width by remember { mutableFloatStateOf(0f) }
+    val fraction = fractionOf(value, valueRange)
     Layout(
-        modifier = modifier,
+        modifier = modifier.onSizeChanged { width = it.width.toFloat() },
         content = {
             val state = rememberSliderState(
                 value = value,
@@ -229,8 +239,13 @@ fun IndicatorSlider(
                 onValueChangeFinished = onValueChangeFinished,
                 interactionSource = interactionSource,
                 colors = colors,
+                track = {
+                    if (glass) GlassSliderTrack(fraction, enabled, Modifier.fillMaxWidth().height(16.dp))
+                    else SliderDefaults.Track(sliderState = it, enabled = enabled, colors = colors)
+                },
                 thumb = {
-                    SliderDefaults.Thumb(
+                    if (glass) GlassSliderThumb(fraction, { width }, interactionSource, enabled, DpSize(26.dp, 18.dp))
+                    else SliderDefaults.Thumb(
                         interactionSource = interactionSource,
                         colors = colors,
                         enabled = enabled,
@@ -246,4 +261,50 @@ fun IndicatorSlider(
             placeable.place(0, -sliderTopCut)
         }
     }
+}
+
+private fun fractionOf(value: Float, range: ClosedFloatingPointRange<Float>): Float =
+    if (range.endInclusive <= range.start) 0f else ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+
+/** Material's slider, with a track and a knob of glass where the interface is made of it */
+@Composable
+private fun GlassableSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null
+) {
+    if (!isGlassActive()) {
+        Slider(
+            value = value,
+            enabled = enabled,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            valueRange = valueRange,
+            steps = steps,
+            modifier = modifier
+        )
+        return
+    }
+    val source = remember { MutableInteractionSource() }
+    var width by remember { mutableFloatStateOf(0f) }
+    val fraction = fractionOf(value, valueRange)
+    val state = rememberSliderState(value = value, steps = steps, trackRange = valueRange)
+    LaunchedEffect(value) { state.value = value }
+    Slider(
+        state = state,
+        enabled = enabled,
+        onValueChange = {
+            onValueChange(it)
+            state.value = it
+        },
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = source,
+        modifier = modifier.onSizeChanged { width = it.width.toFloat() },
+        track = { GlassSliderTrack(fraction, enabled, Modifier.fillMaxWidth().height(16.dp)) },
+        thumb = { GlassSliderThumb(fraction, { width }, source, enabled) }
+    )
 }

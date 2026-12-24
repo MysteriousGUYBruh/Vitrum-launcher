@@ -18,6 +18,7 @@
 
 package com.movtery.zalithlauncher.ui.screens.game
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -71,10 +72,14 @@ import com.movtery.layer_controller.layout.ControlLayout
 import com.movtery.layer_controller.layout.EmptyControlLayout
 import com.movtery.layer_controller.layout.loadLayoutFromFile
 import com.movtery.layer_controller.observable.ObservableControlLayout
+import com.movtery.layer_controller.utils.saveToFile
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.bridge.CURSOR_DISABLED
 import com.movtery.zalithlauncher.bridge.ZLBridgeStates
 import com.movtery.zalithlauncher.bridge.ZLNativeInvoker
+import com.movtery.zalithlauncher.game.control.hasMouseKey
+import com.movtery.zalithlauncher.game.control.switchMouseMode
+import com.movtery.zalithlauncher.game.control.withMouseKey
 import com.movtery.zalithlauncher.game.input.LWJGLCharSender
 import com.movtery.zalithlauncher.game.keycodes.mapToKeycode
 import com.movtery.zalithlauncher.game.launch.handler.GameHandler
@@ -87,9 +92,11 @@ import com.movtery.zalithlauncher.game.version.installed.Version
 import com.movtery.zalithlauncher.setting.ControlSettings
 import com.movtery.zalithlauncher.setting.GameUiSettings
 import com.movtery.zalithlauncher.setting.MiscSettings
+import com.movtery.zalithlauncher.setting.enums.MouseControlMode
 import com.movtery.zalithlauncher.setting.enums.isLauncherInDarkTheme
 import com.movtery.zalithlauncher.setting.enums.toAction
 import com.movtery.zalithlauncher.terracotta.Terracotta
+import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.ui.components.BackgroundCard
 import com.movtery.zalithlauncher.ui.components.LittleTextLabel
 import com.movtery.zalithlauncher.ui.components.MenuState
@@ -109,6 +116,7 @@ import com.movtery.zalithlauncher.ui.control.mouse.SwitchableMouseLayout
 import com.movtery.zalithlauncher.ui.screens.game.elements.DraggableGameBall
 import com.movtery.zalithlauncher.ui.screens.game.elements.ForceCloseOperation
 import com.movtery.zalithlauncher.ui.screens.game.elements.GameMenuSubscreen
+import com.movtery.zalithlauncher.ui.screens.game.elements.GameMusicBar
 import com.movtery.zalithlauncher.ui.screens.game.elements.GamepadModePromptDialog
 import com.movtery.zalithlauncher.ui.screens.game.elements.LogBox
 import com.movtery.zalithlauncher.ui.screens.game.elements.LogState
@@ -116,6 +124,7 @@ import com.movtery.zalithlauncher.ui.screens.game.elements.ReplacementControlOpe
 import com.movtery.zalithlauncher.ui.screens.game.elements.ReplacementControlState
 import com.movtery.zalithlauncher.ui.screens.game.elements.SendKeycodeOperation
 import com.movtery.zalithlauncher.ui.screens.game.elements.SendKeycodeState
+import com.movtery.zalithlauncher.ui.screens.game.elements.SpeedTestOverlay
 import com.movtery.zalithlauncher.ui.screens.game.elements.YouTubePlayerWindow
 import com.movtery.zalithlauncher.ui.screens.game.multiplayer.TerracottaOperation
 import com.movtery.zalithlauncher.ui.screens.game.multiplayer.rememberTerracottaViewModel
@@ -152,7 +161,8 @@ private const val FPS_RESYNC_NODES = 10
 
 private class GameViewModel(
     private val version: Version,
-    private val onChangeTextInputMode: (TextInputMode?) -> Unit
+    private val onChangeTextInputMode: (TextInputMode?) -> Unit,
+    private val onMouseSwitched: (MouseControlMode) -> Unit
 ) : ViewModel() {
     /** 游戏菜单操作状态 */
     var gameMenuState by mutableStateOf(MenuState.NONE)
@@ -312,6 +322,7 @@ private class GameViewModel(
                     isPressed = pressed,
                     onSwitchIME = { onChangeTextInputMode(null) },
                     onSwitchMenu = { switchMenu() },
+                    onSwitchMouse = { onMouseSwitched(switchMouseMode()) },
                     onSingleScrollUp = { mouseScrollUpEvent.scrollSingle() },
                     onSingleScrollDown = { mouseScrollDownEvent.scrollSingle() },
                     onLongScrollUp = { mouseScrollUpEvent.scrollLongPress() },
@@ -339,6 +350,22 @@ private class GameViewModel(
         }
     }
 
+    /** Whether the layout has a key that switches between mouse and touch */
+    var hasMouseKey by mutableStateOf(true)
+        private set
+
+    /** Adds one to the layout that is in use. It can be moved in the editor like all others */
+    fun addMouseKey() {
+        val file = currentControlFile ?: return
+        viewModelScope.launch(Dispatchers.Main) {
+            withContext(Dispatchers.IO) {
+                runCatching { getLayout(file).withMouseKey()?.saveToFile(file) }
+                    .onFailure { Logger.warning(TAG, "Cannot add the mouse key", it) }
+            }
+            loadControlLayout(file)
+        }
+    }
+
     private val layoutMutex = Mutex()
     suspend fun loadControlLayout(layoutFile: File? = version.getControlPath()) {
         layoutMutex.withLock {
@@ -349,6 +376,7 @@ private class GameViewModel(
                     currentControlFile = layoutFile
                     getLayout(layoutFile)
                 }
+                hasMouseKey = layoutFile == null || layout.hasMouseKey()
                 //将控制布局加载为可供Compose加载的形式
                 observableLayout = ObservableControlLayout(layout)
             }
@@ -557,11 +585,12 @@ private class GameTextSender(private val scope: CoroutineScope) {
 @Composable
 private fun rememberGameViewModel(
     version: Version,
+    onMouseSwitched: (MouseControlMode) -> Unit,
     onChangeTextInputMode: (TextInputMode?) -> Unit
 ) = viewModel(
     key = version.toString()
 ) {
-    GameViewModel(version, onChangeTextInputMode)
+    GameViewModel(version, onChangeTextInputMode, onMouseSwitched)
 }
 
 @Composable
@@ -589,7 +618,15 @@ fun GameScreen(
     gamepadViewModel: GamepadViewModel,
 ) {
     val context = LocalContext.current
-    val viewModel = rememberGameViewModel(version) { mode ->
+    val viewModel = rememberGameViewModel(
+        version = version,
+        onMouseSwitched = { mode ->
+            eventViewModel.sendToast(
+                androidText(if (mode == MouseControlMode.SLIDE) R.string.mouse_key_mouse else R.string.mouse_key_touch),
+                Toast.LENGTH_SHORT
+            )
+        }
+    ) { mode ->
         eventViewModel.sendEvent(EventViewModel.Event.Game.SwitchIme(mode))
     }
     val editorViewModel = rememberEditorViewModel("ControlEditor_Times=${viewModel.editorRefresh}")
@@ -787,6 +824,9 @@ fun GameScreen(
             enableTerracotta = MiscSettings.enableTerracotta.state,
             onOpenTerracottaMenu = { terracottaViewModel.openMenu() },
             onRefreshWindowSize = { eventViewModel.sendEvent(EventViewModel.Event.Game.RefreshSize) },
+            version = version,
+            canAddMouseKey = viewModel.observableLayout != null && !viewModel.hasMouseKey,
+            onAddMouseKey = viewModel::addMouseKey,
             onInputMethod = {
                 eventViewModel.sendEvent(EventViewModel.Event.Game.SwitchIme(null))
             },
@@ -869,6 +909,8 @@ fun GameScreen(
             }
         }
 
+        SpeedTestOverlay(onRefreshWindowSize = { eventViewModel.sendEvent(EventViewModel.Event.Game.RefreshSize) })
+        GameMusicBar(menuOpen = viewModel.gameMenuState == MenuState.SHOW)
         YouTubePlayerWindow(menuOpen = viewModel.gameMenuState == MenuState.SHOW)
     }
 

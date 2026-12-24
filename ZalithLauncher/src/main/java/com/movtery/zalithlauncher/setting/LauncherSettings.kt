@@ -63,6 +63,14 @@ object LauncherSettings : SettingsRegistry() {
     val prismCollapsedGroups = stringListSetting("prismCollapsedGroups", emptyList())
 
     /**
+     * Colors of [UiStyle.PRISM] chosen by the user, 0 for the ones it brings itself
+     */
+    val prismAccentColor = intSetting("prismAccentColor", 0)
+    val prismWindowColor = intSetting("prismWindowColor", 0)
+    val prismListColor = intSetting("prismListColor", 0)
+    val prismTextColor = intSetting("prismTextColor", 0)
+
+    /**
      * 启动器UI深色主题
      */
     val launcherDarkMode = enumSetting("launcherDarkMode", DarkMode.FollowSystem)

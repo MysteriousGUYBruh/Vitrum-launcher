@@ -424,22 +424,17 @@ private fun <E: TitledNavKey> TopBar(
                                 softWrap = softWarp,
                                 maxLines = maxLines
                             )
-                            //required by the additional terms of the upstream license
-                            Text(
-                                text = stringResource(R.string.unofficial_notice, launcherName()),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                lineHeight = 10.sp,
-                                softWrap = softWarp,
-                                maxLines = maxLines
-                            )
+                            UnofficialNotice()
                         }
                     } else {
-                        FestivalTitleText(
-                            festivals = festivals,
-                            style = style,
-                            maxLines = maxLines
-                        )
+                        Column {
+                            FestivalTitleText(
+                                festivals = festivals,
+                                style = style,
+                                maxLines = maxLines
+                            )
+                            UnofficialNotice()
+                        }
                     }
                 } else {
                     val titleText = if (child != null) {
@@ -547,6 +542,19 @@ private fun <E: TitledNavKey> TopBar(
             }
         }
     }
+}
+
+/** Required on the main screen by the additional terms of the upstream license, on every day of the year */
+@Composable
+private fun UnofficialNotice() {
+    Text(
+        text = stringResource(R.string.unofficial_notice, launcherName()),
+        style = MaterialTheme.typography.labelSmall,
+        fontSize = 9.sp,
+        lineHeight = 10.sp,
+        softWrap = false,
+        maxLines = 1
+    )
 }
 
 @Composable

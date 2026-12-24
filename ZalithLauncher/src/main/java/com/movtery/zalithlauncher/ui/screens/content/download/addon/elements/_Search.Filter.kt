@@ -221,7 +221,7 @@ fun SearchFilter(
             )
         }
 
-        item {
+        if (allCategories.isNotEmpty()) item {
             FilterListLayout(
                 modifier = Modifier.fillMaxWidth(),
                 items = allCategories,

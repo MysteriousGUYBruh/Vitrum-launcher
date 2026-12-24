@@ -21,8 +21,10 @@ package com.movtery.zalithlauncher.setting.enums
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.Color
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.setting.LauncherSettings
+import com.movtery.zalithlauncher.ui.theme.prism.isDarkColor
 
 /**
  * 启动器UI深色主题
@@ -43,6 +45,10 @@ enum class DarkMode(val textRes: Int) {
  */
 @Composable
 fun isLauncherInDarkTheme(): Boolean {
+    //a window with a color of its own is as dark as that color
+    val window = LauncherSettings.prismWindowColor.state
+    if (window != 0 && LauncherSettings.uiStyle.state == UiStyle.PRISM) return isDarkColor(Color(window))
+
     val value = LauncherSettings.launcherDarkMode.state
     return key(value) {
         when (value) {

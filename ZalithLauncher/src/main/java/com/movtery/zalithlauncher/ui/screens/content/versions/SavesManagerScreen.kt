@@ -19,6 +19,8 @@
 package com.movtery.zalithlauncher.ui.screens.content.versions
 
 import android.content.Context
+import android.text.format.Formatter
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.horizontalScroll
@@ -85,6 +87,8 @@ import com.movtery.zalithlauncher.game.version.installed.Version
 import com.movtery.zalithlauncher.game.version.installed.VersionFolders
 import com.movtery.zalithlauncher.game.version.installed.VersionInfo
 import com.movtery.zalithlauncher.game.version.saves.SaveData
+import com.movtery.zalithlauncher.game.version.saves.WorldBackup
+import com.movtery.zalithlauncher.game.version.saves.WorldBackups
 import com.movtery.zalithlauncher.game.version.saves.isCompatible
 import com.movtery.zalithlauncher.game.version.saves.parseLevelDatFile
 import com.movtery.zalithlauncher.game.version.saves.unpackSaveZip
@@ -123,8 +127,10 @@ import com.movtery.zalithlauncher.ui.screens.content.versions.elements.Minecraft
 import com.movtery.zalithlauncher.ui.screens.content.versions.elements.SavesCompressOperation
 import com.movtery.zalithlauncher.ui.screens.content.versions.elements.SavesFilter
 import com.movtery.zalithlauncher.ui.screens.content.versions.elements.SavesOperation
+import com.movtery.zalithlauncher.ui.screens.content.versions.elements.WorldBackupsDialog
 import com.movtery.zalithlauncher.ui.screens.content.versions.layouts.VersionChunkBackground
 import com.movtery.zalithlauncher.ui.screens.content.versions.manager.ContentManager
+import com.movtery.zalithlauncher.ui.screens.prism.isGameRunning
 import com.movtery.zalithlauncher.ui.theme.itemColor
 import com.movtery.zalithlauncher.ui.theme.onItemColor
 import com.movtery.zalithlauncher.utils.animation.getAnimateTween
@@ -135,7 +141,8 @@ import com.movtery.zalithlauncher.utils.formatDate
 import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.viewmodel.ErrorViewModel
 import java.io.File
-import java.util.*
+import java.io.IOException
+import java.util.Date
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
 import kotlinx.coroutines.CancellationException
@@ -347,6 +354,50 @@ fun SavesManagerScreen(
             }
         )
 
+        val backupScope = rememberCoroutineScope()
+        var showBackups by remember { mutableStateOf(false) }
+        var backups by remember { mutableStateOf<List<WorldBackup>?>(null) }
+        LaunchedEffect(showBackups) {
+            if (showBackups) backups = WorldBackups.list(savesDir)
+        }
+        /** Neither saving nor restoring goes well with a game that is writing to the same files */
+        fun backUp(action: suspend () -> String) {
+            if (isGameRunning(context)) {
+                Toast.makeText(context, R.string.world_backup_running, Toast.LENGTH_LONG).show()
+                return
+            }
+            backupScope.launch {
+                savesOperation = SavesOperation.Progress
+                val message = try {
+                    action()
+                } catch (e: IOException) {
+                    Logger.error("SavesManagerScreen", "The backup went wrong", e)
+                    context.getString(R.string.world_backup_failed, e.message.orEmpty())
+                } finally {
+                    savesOperation = SavesOperation.None
+                }
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }
+        }
+        if (showBackups) WorldBackupsDialog(
+            backups = backups,
+            onRestore = { backup ->
+                showBackups = false
+                backUp {
+                    val world = WorldBackups.restore(backup, savesDir)
+                    contentManager.refresh()
+                    context.getString(R.string.world_backup_restored, world.name)
+                }
+            },
+            onDelete = { backup ->
+                backupScope.launch {
+                    withContext(Dispatchers.IO) { backup.file.delete() }
+                    backups = WorldBackups.list(savesDir)
+                }
+            },
+            onDismiss = { showBackups = false }
+        )
+
         SaveCompressOperation(
             operation = viewModel.compressOperation,
             updateOperation = viewModel::updateCompressOperation
@@ -371,6 +422,7 @@ fun SavesManagerScreen(
                     onToggleSortOrder = { contentManager.toggleSortOrder() },
                     savesDir = savesDir,
                     swapToDownload = swapToDownload,
+                    onShowBackups = { showBackups = true },
                     refreshSaves = { contentManager.refresh() },
                     submitError = submitError,
                     enabled = loadingState is LoadingState.None,
@@ -394,6 +446,12 @@ fun SavesManagerScreen(
                                 updateOperation = { savesOperation = it },
                                 onCompressShare = { saveData ->
                                     viewModel.compressAndShare(saveData, context)
+                                },
+                                onBackUp = { saveData ->
+                                    backUp {
+                                        val backup = WorldBackups.create(saveData.saveFile)
+                                        context.getString(R.string.world_backup_done, backup.world, Formatter.formatShortFileSize(context, backup.size))
+                                    }
                                 }
                             )
                         }
@@ -424,6 +482,7 @@ private fun SavesActionsHeader(
     onToggleSortOrder: () -> Unit,
     savesDir: File,
     swapToDownload: () -> Unit,
+    onShowBackups: () -> Unit,
     refreshSaves: () -> Unit,
     submitError: (ErrorViewModel.ThrowableMessage) -> Unit,
     inputFieldColor: Color = itemColor(),
@@ -539,6 +598,13 @@ private fun SavesActionsHeader(
                         enabled = enabled,
                     )
 
+                    IconTextButton(
+                        onClick = onShowBackups,
+                        painter = painterResource(R.drawable.ic_archive_filled),
+                        text = stringResource(R.string.world_backups),
+                        enabled = enabled,
+                    )
+
                     IconButton(
                         onClick = refreshSaves,
                         enabled = enabled,
@@ -564,7 +630,8 @@ private fun SavesList(
     quickPlay: VersionInfo.QuickPlay,
     minecraftVersion: String,
     updateOperation: (SavesOperation) -> Unit,
-    onCompressShare: (SaveData) -> Unit = {}
+    onCompressShare: (SaveData) -> Unit = {},
+    onBackUp: (SaveData) -> Unit = {}
 ) {
     savesList?.let { list ->
         if (list.isNotEmpty()) {
@@ -588,7 +655,8 @@ private fun SavesList(
                         quickPlay = quickPlay,
                         minecraftVersion = minecraftVersion,
                         updateOperation = updateOperation,
-                        onCompressShare = onCompressShare
+                        onCompressShare = onCompressShare,
+                        onBackUp = onBackUp
                     )
                 }
             }
@@ -626,6 +694,7 @@ private fun SaveItemLayout(
     onClick: () -> Unit = {},
     updateOperation: (SavesOperation) -> Unit = {},
     onCompressShare: (SaveData) -> Unit = {},
+    onBackUp: (SaveData) -> Unit = {},
     shape: Shape = MaterialTheme.shapes.large,
     itemColor: Color = itemColor(),
     itemContentColor: Color = onItemColor(),
@@ -726,6 +795,15 @@ private fun SaveItemLayout(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (saveData.isValid) {
+                    IconButton(
+                        modifier = Modifier.size(38.dp),
+                        onClick = { onBackUp(saveData) }
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_archive_filled),
+                            contentDescription = stringResource(R.string.world_backup_now)
+                        )
+                    }
                     //详细信息展示
                     TooltipIconButton(
                         modifier = Modifier.size(38.dp),

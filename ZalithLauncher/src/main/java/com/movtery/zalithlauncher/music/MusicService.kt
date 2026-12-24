@@ -19,6 +19,9 @@
 package com.movtery.zalithlauncher.music
 
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -46,6 +49,14 @@ private const val BUFFER_BYTES = 3 * 1024 * 1024
 @OptIn(UnstableApi::class)
 class MusicService : MediaSessionService() {
     private var session: MediaSession? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** Nothing keeps the phone awake between two attempts to reach a station */
+    private val wakeLock by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:radio")
+            .apply { setReferenceCounted(false) }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -68,6 +79,8 @@ class MusicService : MediaSessionService() {
         player.volume = MusicSettings.volume.getValue() / 100f
         player.shuffleModeEnabled = MusicSettings.shuffle.getValue()
         player.repeatMode = MusicSettings.repeatMode.getValue()
+        player.addListener(RadioReconnect(player, ::runLater))
+        player.addListener(SkipUnavailable(player))
 
         setMediaNotificationProvider(
             object : DefaultMediaNotificationProvider(this) {
@@ -82,13 +95,22 @@ class MusicService : MediaSessionService() {
             .build()
     }
 
+    private fun runLater(delay: Long, action: () -> Unit) {
+        wakeLock.acquire(delay + 5_000L)
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed(action, delay)
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
+    /** The app was swiped away. By default whatever plays goes on, the notification still stops it */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        pauseAllPlayersAndStopSelf()
+        if (MusicSettings.playAfterClosing.getValue()) super.onTaskRemoved(rootIntent) else pauseAllPlayersAndStopSelf()
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        if (wakeLock.isHeld) wakeLock.release()
         session?.run {
             player.release()
             release()

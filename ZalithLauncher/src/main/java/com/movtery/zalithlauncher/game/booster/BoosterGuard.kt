@@ -34,7 +34,9 @@ import com.movtery.zalithlauncher.utils.logging.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -46,6 +48,9 @@ private const val CHECK_MS = 5_000L
 /** So long has the phone to be cooler before the game gets its frames back, else they would go up and down */
 private const val COOL_MS = 30_000L
 private const val CLEAN_PAUSE_MS = 5 * 60_000L
+
+private const val WARN_MINUTES = 3
+private const val WARN_PAUSE_MS = 20 * 60_000L
 
 /** Enough for the game to go on, and for an old one to keep its 20 ticks a second */
 private const val AWAY_FPS = 10
@@ -124,6 +129,16 @@ internal fun batteryLimit(status: DeviceStatus): Int {
     }
 }
 
+private fun chargeLeft(context: Context): Long? =
+    context.getSystemService(BatteryManager::class.java)
+        ?.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+        ?.takeIf { it > 0 }
+
+/** Android refuses to answer if it is asked too often, and some phones never do */
+private fun thermalHeadroom(context: Context): Float? =
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) null
+    else runCatching { context.getSystemService(PowerManager::class.java)?.getThermalHeadroom(60) }.getOrNull()
+
 /** The lowest limit wins */
 internal fun combineLimits(chosen: Int, heat: Int, battery: Int): FrameLimit =
     listOf(FrameLimit(chosen), FrameLimit(heat, FrameHold.HEAT), FrameLimit(battery, FrameHold.BATTERY))
@@ -147,6 +162,21 @@ object BoosterGuard {
     private var away = false
     private var running = false
 
+    /** The speed test wants to know what is possible */
+    private var testing = false
+
+    private val _forecast = MutableStateFlow(Forecast())
+    val forecast = _forecast.asStateFlow()
+
+    private val _warnings = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+
+    /** Minutes until the phone gets so hot that it slows down, said once in a while */
+    val warnings = _warnings.asSharedFlow()
+    private var warnedAt = -1L
+
+    private val batteryTrend = BatteryTrend()
+    private val heatTrend = HeatTrend()
+
     fun start(context: Context, scope: CoroutineScope) {
         if (running) return
         running = true
@@ -162,6 +192,7 @@ object BoosterGuard {
                         battery = batteryLimit(status)
                     }
                     apply()
+                    foresee(app, status)
                     if (GameSettings.boosterAutoClean.getValue() &&
                         SystemClock.elapsedRealtime() - cleaned > CLEAN_PAUSE_MS && isMemoryShort(app)
                     ) {
@@ -172,6 +203,22 @@ object BoosterGuard {
                 }.onFailure { Logger.warning(TAG, "Check failed", it) }
                 delay(CHECK_MS)
             }
+        }
+    }
+
+    private fun foresee(context: Context, status: DeviceStatus) {
+        val now = SystemClock.elapsedRealtime()
+        val hot = combineHeat(heatTrend.next(now, status.batteryCelsius), thermalHeadroom(context))
+        _forecast.value = Forecast(
+            charging = status.charging,
+            batteryMinutes = batteryTrend.next(now, status.batteryPercent, chargeLeft(context), status.charging),
+            hotInMinutes = hot
+        )
+        if (GameSettings.boosterHeatWarning.getValue() && !away && hot != null && hot <= WARN_MINUTES &&
+            (warnedAt < 0 || now - warnedAt > WARN_PAUSE_MS)
+        ) {
+            warnedAt = now
+            _warnings.tryEmit(hot)
         }
     }
 
@@ -187,6 +234,11 @@ object BoosterGuard {
         apply()
     }
 
+    fun setTesting(testing: Boolean) {
+        synchronized(this) { this.testing = testing }
+        apply()
+    }
+
     /** To be called whenever one of the settings has changed */
     @Synchronized
     fun apply() {
@@ -198,6 +250,6 @@ object BoosterGuard {
         if (limit != _limit.value) Logger.info(TAG, "Frame limit: $limit")
         _limit.value = limit
         val rests = away && GameSettings.boosterRest.getValue()
-        ZLBridge.setFrameLimit(if (rests) AWAY_FPS else limit.fps)
+        ZLBridge.setFrameLimit(if (rests) AWAY_FPS else if (testing) 0 else limit.fps)
     }
 }

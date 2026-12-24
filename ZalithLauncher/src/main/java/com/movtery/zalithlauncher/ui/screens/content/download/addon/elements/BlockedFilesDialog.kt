@@ -43,6 +43,7 @@ fun BlockedFilesDialog(
     onOpen: (BlockedFile) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val downloads = rememberWebsiteDownloads()
     AppAlertDialog(
         //only closes through the button, the list is not shown again
         onDismissRequest = {},
@@ -64,6 +65,9 @@ fun BlockedFilesDialog(
                     }
                 }
             }
+        },
+        dismissButton = {
+            TextButton(onClick = downloads::look) { Text(stringResource(R.string.website_add)) }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.generic_close)) }

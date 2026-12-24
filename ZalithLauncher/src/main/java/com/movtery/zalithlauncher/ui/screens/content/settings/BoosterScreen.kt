@@ -342,7 +342,9 @@ internal fun StatusItem(
 private fun Helpers(modifier: Modifier = Modifier) {
     val switches = listOf(
         Triple(GameSettings.boosterLightGraphics, R.string.booster_light_graphics, R.string.booster_light_graphics_summary),
+        Triple(GameSettings.boosterAutoResolution, R.string.booster_auto_resolution, R.string.booster_auto_resolution_summary),
         Triple(GameSettings.boosterCooling, R.string.booster_cooling, R.string.booster_cooling_summary),
+        Triple(GameSettings.boosterHeatWarning, R.string.booster_heat_warning, R.string.booster_heat_warning_summary),
         Triple(GameSettings.boosterBattery, R.string.booster_battery_guard, R.string.booster_battery_guard_summary),
         Triple(GameSettings.boosterAutoClean, R.string.booster_auto_clean, R.string.booster_auto_clean_summary),
         Triple(GameSettings.boosterRest, R.string.booster_rest, R.string.booster_rest_summary)

@@ -99,6 +99,39 @@ fun currentBoosterMode(): BoosterMode = boosterModeOf(
     rule = RendererSettings.resolutionRule.state
 )
 
+/** Everything that a mode decides about, as it is set now */
+internal fun boosterSnapshot(): String {
+    val preset = BoosterPreset(
+        profile = GameSettings.performanceProfile.getValue(),
+        resolution = RendererSettings.resolutionRatio.getValue(),
+        maxRefreshRate = RendererSettings.requestMaxRefreshRate.getValue(),
+        sustained = RendererSettings.sustainedPerformance.getValue(),
+        frameLimit = RendererSettings.frameLimit.getValue()
+    )
+    return "${preset.encode()}#${RendererSettings.resolutionRule.getValue().name}"
+}
+
+internal fun modeOfSnapshot(text: String): BoosterMode? {
+    val parts = text.split('#')
+    val preset = BoosterPreset.decode(parts.first()) ?: return null
+    return boosterModeOf(preset, ResolutionRule.entries.firstOrNull { it.name == parts.getOrNull(1) } ?: ResolutionRule.PERCENTAGE)
+}
+
+internal fun snapshotOf(preset: BoosterPreset): String = "${preset.encode()}#${ResolutionRule.PERCENTAGE.name}"
+
+/** @return false if there is nothing usable in [text] */
+internal fun applyBoosterSnapshot(text: String): Boolean {
+    val parts = text.split('#')
+    val preset = BoosterPreset.decode(parts.first()) ?: return false
+    GameSettings.performanceProfile.save(preset.profile)
+    RendererSettings.resolutionRatio.save(preset.resolution)
+    RendererSettings.requestMaxRefreshRate.save(preset.maxRefreshRate)
+    RendererSettings.sustainedPerformance.save(preset.sustained)
+    RendererSettings.frameLimit.save(preset.frameLimit)
+    RendererSettings.resolutionRule.save(ResolutionRule.entries.firstOrNull { it.name == parts.getOrNull(1) } ?: ResolutionRule.PERCENTAGE)
+    return true
+}
+
 /** Applies a mode. The player's own values are kept and come back with [BoosterMode.CUSTOM] */
 fun applyBoosterMode(mode: BoosterMode) {
     val current = BoosterPreset(

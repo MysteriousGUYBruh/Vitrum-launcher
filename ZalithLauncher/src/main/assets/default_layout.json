@@ -312,6 +312,46 @@
                     "isSwipple": false,
                     "isPenetrable": false,
                     "isToggleable": false
+                },
+                {
+                    "text": {
+                        "default": "Mouse",
+                        "matchQueue": [
+                            {
+                                "language_tag": "zh",
+                                "value": "滑鼠"
+                            },
+                            {
+                                "language_tag": "zh-CN",
+                                "value": "鼠标"
+                            }
+                        ]
+                    },
+                    "uuid": "4d6f757365303830a1",
+                    "position": {
+                        "x": 3462,
+                        "y": 1239
+                    },
+                    "buttonSize": {
+                        "type": "percentage",
+                        "widthDp": 50.0,
+                        "heightDp": 50.0,
+                        "widthPercentage": 2289,
+                        "heightPercentage": 1100,
+                        "widthReference": "screen_height",
+                        "heightReference": "screen_height"
+                    },
+                    "buttonStyle": "0fa337d97f90",
+                    "visibilityType": "always",
+                    "clickEvents": [
+                        {
+                            "type": "launcher_event",
+                            "key": "launcher.event.switch_mouse"
+                        }
+                    ],
+                    "isSwipple": false,
+                    "isPenetrable": false,
+                    "isToggleable": false
                 }
             ]
         },

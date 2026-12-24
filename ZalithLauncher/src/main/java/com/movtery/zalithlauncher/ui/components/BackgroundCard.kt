@@ -137,7 +137,7 @@ fun BackgroundCard(
         LocalRippleConfiguration provides if (isGlassActive(influencedByBackground)) null else ripple
     ) {
         Card(
-            modifier = modifier,
+            modifier = modifier.gel(enabled && isGlassActive(influencedByBackground), pull = 5.dp),
             shape = shape,
             colors = colors.glassAware(influencedByBackground),
             elevation = elevation,

@@ -150,7 +150,15 @@ sealed interface LaunchGameOperation {
     /** 尝试启动：启动前检查一些东西 */
     data class TryLaunch(
         val version: Version?,
-        val quickPlay: QuickPlay? = null
+        val quickPlay: QuickPlay? = null,
+        /** The player knows about the mods, or some are missing on purpose */
+        val skipModCheck: Boolean = false
+    ) : LaunchGameOperation
+
+    /** Everything else is ready, now the mods */
+    data class CheckMods(
+        val version: Version,
+        val quickPlay: QuickPlay?
     ) : LaunchGameOperation
 
     /** 账号凭据已被服务端拒绝，需要重新登录 */
@@ -188,6 +196,7 @@ fun LaunchGameOperation(
     submitError: (ErrorViewModel.ThrowableMessage) -> Unit,
     toAccountManageScreen: (FirstLoginMenu) -> Unit = {},
     toVersionManageScreen: () -> Unit = {},
+    checkMods: (Version, QuickPlay?) -> Unit,
     navigateToWeb: (String) -> Unit = {},
     backToMain: () -> Unit = {},
     checkIfInWebScreen: () -> Boolean = { false }
@@ -233,7 +242,7 @@ fun LaunchGameOperation(
                         messageSdk30 = activity.getString(R.string.renderer_version_storage_permissions_sdk30, renderer.getRendererName()),
                         onDialogCancel = {
                             //用户拒绝授权，但仍然允许启动（不过这会导致配置无法读取）
-                            launchGameViewModel.updateOperation(LaunchGameOperation.RealLaunch(version, quickPlay))
+                            launchGameViewModel.updateOperation(LaunchGameOperation.CheckMods(version, quickPlay))
                         }
                     )
                 }
@@ -265,7 +274,7 @@ fun LaunchGameOperation(
                 text = stringResource(R.string.plugin_unsupported_warning, plugins.joinToString(", ") { it.appName }),
                 confirmText = stringResource(R.string.generic_anyway),
                 onConfirm = {
-                    launchGameViewModel.updateOperation(LaunchGameOperation.RealLaunch(version, quickPlay))
+                    launchGameViewModel.updateOperation(LaunchGameOperation.CheckMods(version, quickPlay))
                 },
                 onDismiss = {
                     launchGameViewModel.updateOperation(LaunchGameOperation.None)
@@ -317,7 +326,16 @@ fun LaunchGameOperation(
                 }
 
                 //正式启动游戏
-                launchGameViewModel.updateOperation(LaunchGameOperation.RealLaunch(version, quickPlay))
+                launchGameViewModel.updateOperation(
+                    if (operation.skipModCheck) LaunchGameOperation.RealLaunch(version, quickPlay)
+                    else LaunchGameOperation.CheckMods(version, quickPlay)
+                )
+            }
+        }
+        is LaunchGameOperation.CheckMods -> {
+            LaunchedEffect(Unit) {
+                launchGameViewModel.updateOperation(LaunchGameOperation.None)
+                checkMods(operation.version, operation.quickPlay)
             }
         }
         is LaunchGameOperation.AccountRelogin -> {

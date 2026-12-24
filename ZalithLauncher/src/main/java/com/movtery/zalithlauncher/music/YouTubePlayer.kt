@@ -107,10 +107,10 @@ object YouTubePlayer {
     val isActive: Boolean get() = queue.current != null
     val positionMs: Long get() = (position * 1000).toLong()
 
-    internal fun play(tracks: List<Track>, index: Int) {
+    internal fun play(tracks: List<Track>, index: Int, fromMs: Long = 0L) {
         queue.set(tracks, index, MusicSettings.shuffle.getValue())
         skips = 0
-        start()
+        start(from = fromMs / 1000.0)
     }
 
     /** Begins with the current song of the queue */
@@ -167,11 +167,15 @@ object YouTubePlayer {
         if (state.playing || state.loading) publish(state.copy(playing = false, loading = false))
     }
 
-    /** The picture is not on the screen any more, so the music has to stop as well */
-    internal fun onLeave() {
-        if (!state.playing && !state.loading) return
+    /**
+     * The picture is not on the screen any more, so the music has to stop as well
+     * @return whether there was any
+     */
+    internal fun onLeave(): Boolean {
+        if (!state.playing && !state.loading) return false
         pause()
         pausedByLeaving = true
+        return true
     }
 
     internal fun onReturn() {
@@ -208,6 +212,13 @@ object YouTubePlayer {
     internal fun remove(trackId: String) {
         if (!queue.remove(trackId)) return
         if (isActive) start() else close()
+    }
+
+    /** Ends the playback like [close], but tells how to go on with it later */
+    internal fun putAway(): HiddenSong? {
+        val song = HiddenSong(queue.tracks, queue.index, positionMs).takeIf { isActive }
+        close()
+        return song
     }
 
     /** Ends the playback for good, the picture disappears */

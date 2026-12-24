@@ -30,8 +30,9 @@ private const val EXTRA_HLS = "hls"
 
 private const val YOUTUBE_PREFIX = "youtube:"
 internal const val RADIO_PREFIX = "radio:"
+internal const val AUDIUS_PREFIX = "audius:"
 
-/** A song from the library or from YouTube, or a radio station */
+/** A song from the library, Audius or YouTube, or a radio station */
 data class Track(
     /** The file name in the library, or the id of a video or station, see [youTubeId] and [stationId] */
     val id: String,
@@ -91,6 +92,9 @@ val Track.youTubeId: String? get() = id.takeIf { it.startsWith(YOUTUBE_PREFIX) }
 /** Set if this is a radio station */
 val Track.stationId: String? get() = id.takeIf { it.startsWith(RADIO_PREFIX) }?.removePrefix(RADIO_PREFIX)
 val Track.isRadio: Boolean get() = stationId != null
+
+/** Set if this song is streamed by Audius */
+val Track.audiusId: String? get() = id.takeIf { it.startsWith(AUDIUS_PREFIX) }?.removePrefix(AUDIUS_PREFIX)
 
 fun youTubeTrack(
     videoId: String,

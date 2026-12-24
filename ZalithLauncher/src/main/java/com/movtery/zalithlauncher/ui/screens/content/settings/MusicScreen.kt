@@ -18,6 +18,9 @@
 
 package com.movtery.zalithlauncher.ui.screens.content.settings
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -40,6 +43,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
@@ -72,15 +76,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.music.AudiusApi
+import com.movtery.zalithlauncher.music.HiddenYouTube
 import com.movtery.zalithlauncher.music.MusicLibrary
 import com.movtery.zalithlauncher.music.MusicPlayer
 import com.movtery.zalithlauncher.music.MusicSearchViewModel
 import com.movtery.zalithlauncher.music.MusicState
+import com.movtery.zalithlauncher.music.PhoneMusic
 import com.movtery.zalithlauncher.music.RadioApi
 import com.movtery.zalithlauncher.music.SearchState
 import com.movtery.zalithlauncher.music.Track
@@ -95,8 +104,10 @@ import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.ui.base.BaseScreen
 import com.movtery.zalithlauncher.ui.components.AnimatedDirection
 import com.movtery.zalithlauncher.ui.components.BackgroundCard
+import com.movtery.zalithlauncher.ui.components.FollowMusicApp
 import com.movtery.zalithlauncher.ui.components.IconTextButton
 import com.movtery.zalithlauncher.ui.components.MarqueeText
+import com.movtery.zalithlauncher.ui.components.MusicAppQuestion
 import com.movtery.zalithlauncher.ui.components.MusicSearchFailure
 import com.movtery.zalithlauncher.ui.components.MusicSearchField
 import com.movtery.zalithlauncher.ui.components.PauseYouTubeWhenLeaving
@@ -106,6 +117,7 @@ import com.movtery.zalithlauncher.ui.components.YouTubeKeyDialog
 import com.movtery.zalithlauncher.ui.components.YouTubePlayerMinSize
 import com.movtery.zalithlauncher.ui.components.YouTubePlayerView
 import com.movtery.zalithlauncher.ui.components.animated
+import com.movtery.zalithlauncher.ui.components.musicAppName
 import com.movtery.zalithlauncher.ui.components.rememberAnimatedContext
 import com.movtery.zalithlauncher.ui.components.youTubeKeySummary
 import com.movtery.zalithlauncher.ui.screens.NestedNavKey
@@ -124,11 +136,13 @@ import com.movtery.zalithlauncher.viewmodel.sendToast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private enum class MusicTab(val textRes: Int, val iconRes: Int) {
-    SEARCH(R.string.music_tab_search, R.drawable.ic_search),
-    RADIO(R.string.music_tab_radio, R.drawable.ic_radio),
-    LIBRARY(R.string.music_tab_library, R.drawable.ic_audio_file_filled),
-    SETTINGS(R.string.generic_setting, R.drawable.ic_settings_filled)
+private enum class MusicTab(val textRes: Int) {
+    AUDIUS(R.string.music_source_audius),
+    YOUTUBE(R.string.music_source_youtube),
+    RADIO(R.string.music_tab_radio),
+    PHONE(R.string.music_tab_phone),
+    LIBRARY(R.string.music_tab_library),
+    SETTINGS(R.string.generic_setting)
 }
 
 @Composable
@@ -140,8 +154,10 @@ fun MusicScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val songs = viewModel(key = "AudiusSearch") { MusicSearchViewModel(AudiusApi::load) }
     val search = viewModel(key = "MusicSearch") { MusicSearchViewModel() }
     val radio = viewModel(key = "RadioSearch") { MusicSearchViewModel(RadioApi::load) }
+    val phone = viewModel(key = "PhoneSearch") { MusicSearchViewModel(PhoneMusic::load) }
     val player by MusicPlayer.state.collectAsStateWithLifecycle()
     val library by MusicLibrary.tracks.collectAsStateWithLifecycle()
 
@@ -149,6 +165,8 @@ fun MusicScreen(
     LaunchedEffect(Unit) {
         MusicLibrary.refresh()
     }
+    FollowMusicApp()
+    MusicAppQuestion()
 
     BaseScreen(
         Triple(key, mainScreenKey, false),
@@ -156,8 +174,10 @@ fun MusicScreen(
     ) { isVisible ->
         MusicContent(
             isVisible = isVisible,
+            songs = songs,
             search = search,
             radio = radio,
+            phone = phone,
             player = player,
             library = library,
             onPlay = { tracks, index -> MusicPlayer.play(context, tracks, index) },
@@ -175,8 +195,10 @@ fun MusicScreen(
 @Composable
 internal fun MusicContent(
     isVisible: Boolean,
+    songs: MusicSearchViewModel,
     search: MusicSearchViewModel,
     radio: MusicSearchViewModel,
+    phone: MusicSearchViewModel,
     player: MusicState,
     library: List<Track>,
     onPlay: (List<Track>, Int) -> Unit,
@@ -186,7 +208,7 @@ internal fun MusicContent(
 ) {
     var tab by remember {
         val last = MusicSettings.page.getValue()
-        mutableStateOf(MusicTab.entries.find { it.name == last } ?: MusicTab.SEARCH)
+        mutableStateOf(MusicTab.entries.find { it.name == last } ?: MusicTab.AUDIUS)
     }
 
     Row(
@@ -208,8 +230,10 @@ internal fun MusicContent(
                 MusicSettings.page.save(it.name)
             })
             when (tab) {
-                MusicTab.SEARCH -> SearchPage(search, R.string.music_search_hint, library, player, onPlay, onSave)
+                MusicTab.AUDIUS -> SearchPage(songs, R.string.music_audius_hint, library, player, onPlay, onSave)
+                MusicTab.YOUTUBE -> SearchPage(search, R.string.music_search_hint, library, player, onPlay, onSave)
                 MusicTab.RADIO -> SearchPage(radio, R.string.music_radio_hint, library, player, onPlay, onSave)
+                MusicTab.PHONE -> PhonePage(phone, library, player, onPlay)
                 MusicTab.LIBRARY -> LibraryPage(library, player, onPlay, onImported)
                 MusicTab.SETTINGS -> PlayerSettings(openLink)
             }
@@ -253,16 +277,15 @@ private fun MusicTabs(
                     shape = MaterialTheme.shapes.large,
                     selectedPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     icon = {
-                        Icon(
-                            modifier = Modifier
-                                .padding(end = 6.dp)
-                                .size(18.dp),
-                            painter = painterResource(tab.iconRes),
-                            contentDescription = null
+                        //names alone, so that all of them fit
+                        if (tab == MusicTab.SETTINGS) Icon(
+                            modifier = Modifier.size(18.dp),
+                            painter = painterResource(R.drawable.ic_settings_filled),
+                            contentDescription = stringResource(tab.textRes)
                         )
                     },
                     text = {
-                        Text(
+                        if (tab != MusicTab.SETTINGS) Text(
                             text = stringResource(tab.textRes),
                             style = MaterialTheme.typography.labelMedium
                         )
@@ -281,7 +304,9 @@ private fun SearchPage(
     library: List<Track>,
     player: MusicState,
     onPlay: (List<Track>, Int) -> Unit,
-    onSave: (Track) -> Unit
+    /** Null for songs that need no saving */
+    onSave: ((Track) -> Unit)?,
+    @StringRes nothing: Int = R.string.music_search_empty
 ) {
     LaunchedEffect(search) {
         //a key may have been entered on the settings tab in the meantime
@@ -314,7 +339,8 @@ private fun SearchPage(
         is SearchState.Results -> if (state.tracks.isEmpty()) {
             CenteredBox {
                 Text(
-                    text = stringResource(R.string.music_search_empty),
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    text = stringResource(nothing),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center
                 )
@@ -325,17 +351,77 @@ private fun SearchPage(
                 tracks = state.tracks,
                 player = player,
                 onPlay = onPlay,
-                action = { track ->
+                action = onSave?.let { save -> { track ->
                     val known = track.id in saved
-                    IconButton(enabled = !known, onClick = { onSave(track) }) {
+                    IconButton(enabled = !known, onClick = { save(track) }) {
                         Icon(
                             modifier = Modifier.size(20.dp),
                             painter = painterResource(if (known) R.drawable.ic_check else R.drawable.ic_add),
                             contentDescription = stringResource(R.string.music_save)
                         )
                     }
-                }
+                } }
             )
+        }
+    }
+}
+
+/** Songs stored on the phone, which play on with the screen off and behind other apps */
+@Composable
+private fun PhonePage(
+    songs: MusicSearchViewModel,
+    library: List<Track>,
+    player: MusicState,
+    onPlay: (List<Track>, Int) -> Unit
+) {
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(PhoneMusic.isAllowed(context)) }
+    LifecycleResumeEffect(Unit) {
+        allowed = PhoneMusic.isAllowed(context)
+        onPauseOrDispose {}
+    }
+
+    if (allowed) {
+        //there may be new ones since the last visit
+        LaunchedEffect(songs) { songs.search() }
+        SearchPage(
+            search = songs,
+            hint = R.string.music_phone_hint,
+            library = library,
+            player = player,
+            onPlay = onPlay,
+            onSave = null,
+            nothing = if (songs.query.isBlank()) R.string.music_phone_empty else R.string.music_search_empty
+        )
+        return
+    }
+
+    val activity = LocalActivity.current
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        allowed = granted
+        //after two refusals Android does not ask any more, only its settings can change that
+        if (!granted && activity != null && !activity.shouldShowRequestPermissionRationale(PhoneMusic.permission)) runCatching {
+            activity.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
+            )
+        }
+    }
+    CenteredBox {
+        BackgroundCard(shape = MaterialTheme.shapes.extraLarge) {
+            Column(
+                modifier = Modifier.padding(all = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.music_phone_access),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center
+                )
+                Button(onClick = { request.launch(PhoneMusic.permission) }) {
+                    Text(text = stringResource(R.string.generic_authorization))
+                }
+            }
         }
     }
 }
@@ -451,12 +537,34 @@ private fun PlayerSettings(openLink: (String) -> Unit) {
             suffix = "%",
             onValueChange = { MusicPlayer.setVolume(it) }
         )
+        val context = LocalContext.current
+        SettingsCard(
+            modifier = Modifier.fillMaxWidth(),
+            position = CardPosition.Middle,
+            title = stringResource(R.string.music_app_setting),
+            summary = musicAppName(),
+            onClick = { HiddenYouTube.change(context) }
+        )
         SwitchSettingsCard(
             modifier = Modifier.fillMaxWidth(),
             position = CardPosition.Middle,
             unit = MusicSettings.playInGame,
             title = stringResource(R.string.music_play_in_game),
             summary = stringResource(R.string.music_play_in_game_summary)
+        )
+        SwitchSettingsCard(
+            modifier = Modifier.fillMaxWidth(),
+            position = CardPosition.Middle,
+            unit = MusicSettings.playAfterClosing,
+            title = stringResource(R.string.music_play_after_closing),
+            summary = stringResource(R.string.music_play_after_closing_summary)
+        )
+        SettingsCard(
+            modifier = Modifier.fillMaxWidth(),
+            position = CardPosition.Middle,
+            title = stringResource(R.string.music_source_audius),
+            summary = stringResource(R.string.music_audius_summary),
+            onClick = { openLink("https://audius.co") }
         )
         var showKeyDialog by remember { mutableStateOf(false) }
         if (showKeyDialog) YouTubeKeyDialog(onDismissRequest = { showKeyDialog = false })
@@ -498,7 +606,7 @@ private fun TrackList(
     tracks: List<Track>,
     player: MusicState,
     onPlay: (List<Track>, Int) -> Unit,
-    action: @Composable (Track) -> Unit
+    action: (@Composable (Track) -> Unit)?
 ) {
     //YouTube wants its previews to be at least 120 pixels wide
     val cover = with(LocalDensity.current) { maxOf(42.dp, 120.toDp()) }
@@ -523,7 +631,7 @@ private fun TrackList(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        .padding(start = 12.dp, end = if (action != null) 4.dp else 12.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -554,7 +662,7 @@ private fun TrackList(
                         )
                     }
                     //same width with and without a button, so the times line up
-                    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    if (action != null) Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                         action(track)
                     }
                 }
@@ -756,11 +864,14 @@ fun PlayerControls(
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             val active = MaterialTheme.colorScheme.primary
-            ShuffleButton(player, button, active)
+            val app = player.app
+            //one of the two alone would push the play button out of the middle
+            val modes = app == null || app.canShuffle || app.canRepeat
+            if (modes) ShuffleButton(player, button, active, enabled = app?.canShuffle != false)
             PreviousButton(button)
             PlayButton(player, button)
             NextButton(button)
-            RepeatButton(player, button, active)
+            if (modes) RepeatButton(player, button, active, enabled = app?.canRepeat != false)
         }
     }
 }
@@ -794,7 +905,7 @@ private fun SeekBar(
                 }
                 dragging = null
             },
-            enabled = player.durationMs > 0,
+            enabled = player.durationMs > 0 && player.app?.canSeek != false,
             isPlaying = player.playing
         )
     }
@@ -855,9 +966,9 @@ private fun RadioLine(
 }
 
 @Composable
-private fun ShuffleButton(player: MusicState, modifier: Modifier, active: Color) {
+private fun ShuffleButton(player: MusicState, modifier: Modifier, active: Color, enabled: Boolean = true) {
     val context = LocalContext.current
-    IconButton(modifier = modifier, onClick = { MusicPlayer.setShuffle(context, !player.shuffle) }) {
+    IconButton(modifier = modifier, enabled = enabled, onClick = { MusicPlayer.setShuffle(context, !player.shuffle) }) {
         Icon(
             painter = painterResource(R.drawable.ic_shuffle),
             contentDescription = stringResource(R.string.music_shuffle),
@@ -908,9 +1019,9 @@ internal fun NextButton(modifier: Modifier) {
 }
 
 @Composable
-private fun RepeatButton(player: MusicState, modifier: Modifier, active: Color) {
+private fun RepeatButton(player: MusicState, modifier: Modifier, active: Color, enabled: Boolean = true) {
     val context = LocalContext.current
-    IconButton(modifier = modifier, onClick = { MusicPlayer.nextRepeatMode(context) }) {
+    IconButton(modifier = modifier, enabled = enabled, onClick = { MusicPlayer.nextRepeatMode(context) }) {
         Icon(
             painter = painterResource(
                 if (player.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat

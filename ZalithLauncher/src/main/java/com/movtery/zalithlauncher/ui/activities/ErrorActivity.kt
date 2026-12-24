@@ -28,12 +28,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.jakewharton.processphoenix.ProcessPhoenix
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.context.COPY_LABEL_LINK
+import com.movtery.zalithlauncher.game.modcheck.AfterCrash
+import com.movtery.zalithlauncher.game.modcheck.ModHunter
+import com.movtery.zalithlauncher.game.version.installed.Version
+import com.movtery.zalithlauncher.game.version.installed.VersionsManager
 import com.movtery.zalithlauncher.path.PathManager
 import com.movtery.zalithlauncher.ui.base.BaseAppCompatActivity
+import com.movtery.zalithlauncher.ui.screens.main.CrashHelp
+import com.movtery.zalithlauncher.ui.screens.main.CrashHelpContent
+import com.movtery.zalithlauncher.ui.screens.main.CrashHelper
 import com.movtery.zalithlauncher.ui.screens.main.ErrorScreen
 import com.movtery.zalithlauncher.ui.screens.main.crashlogs.ShareLinkOperation
 import com.movtery.zalithlauncher.ui.theme.ZalithLauncherTheme
@@ -43,12 +56,17 @@ import com.movtery.zalithlauncher.utils.copyText
 import com.movtery.zalithlauncher.utils.file.shareFile
 import com.movtery.zalithlauncher.utils.getParcelableSafely
 import com.movtery.zalithlauncher.utils.getSerializableSafely
+import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.utils.network.openLink
 import com.movtery.zalithlauncher.utils.string.throwableToString
 import com.movtery.zalithlauncher.viewmodel.LogsUploadViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.parcelize.Parcelize
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.parcelize.Parcelize
 
 private const val BUNDLE_EXIT_TYPE = "BUNDLE_EXIT_TYPE"
 private const val BUNDLE_THROWABLE = "BUNDLE_THROWABLE"
@@ -61,13 +79,14 @@ fun showExitMessage(
     context: Context,
     code: Int,
     isSignal: Boolean,
-    logPath: String
+    logPath: String,
+    version: Version? = null
 ) {
     val intent = Intent(context, ErrorActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         putExtra(BUNDLE_EXIT_TYPE, EXIT_JVM)
-        putExtra(BUNDLE_JVM_CRASH, JvmCrash(code, isSignal, logPath))
+        putExtra(BUNDLE_JVM_CRASH, JvmCrash(code, isSignal, logPath, version?.getGameHome(), version?.getVersionName()))
     }
     context.startActivity(intent)
 }
@@ -76,7 +95,10 @@ fun showExitMessage(
 private data class JvmCrash(
     val code: Int,
     val isSignal: Boolean,
-    val logPath: String
+    val logPath: String,
+    val gameHome: String?,
+    /** Null if something else than the game was running */
+    val versionName: String?
 ): Parcelable
 
 @AndroidEntryPoint
@@ -95,9 +117,11 @@ class ErrorActivity : BaseAppCompatActivity() {
 
         val exitType = extras.getString(BUNDLE_EXIT_TYPE, EXIT_LAUNCHER)
 
+        var crash: JvmCrash? = null
         val errorMessage = when (exitType) {
             EXIT_JVM -> {
                 val jvmCrash = extras.getParcelableSafely(BUNDLE_JVM_CRASH, JvmCrash::class.java) ?: return runFinish()
+                crash = jvmCrash
                 val messageResId = if (jvmCrash.isSignal) R.string.crash_singnal_message else R.string.crash_exit_message
                 val message = getString(messageResId, jvmCrash.code)
                 val messageBody = getString(R.string.crash_exit_note)
@@ -128,8 +152,26 @@ class ErrorActivity : BaseAppCompatActivity() {
         val canRestart: Boolean = extras.getBoolean(BUNDLE_CAN_RESTART, true)
         val logExists = logFile.exists() && logFile.isFile
 
+        val jvmCrash = crash?.takeIf { it.versionName != null && it.gameHome != null }
+
         setContent {
             ZalithLauncherTheme {
+                var help by remember { mutableStateOf<CrashHelp?>(null) }
+                var hasHelp by remember { mutableStateOf(jvmCrash != null) }
+                var fixFailed by remember { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
+                LaunchedEffect(Unit) {
+                    if (jvmCrash == null) return@LaunchedEffect
+                    runCatching {
+                        val version = withContext(Dispatchers.IO) { VersionsManager.loadVersion(jvmCrash.gameHome!!, jvmCrash.versionName!!) }
+                        help = version?.let { CrashHelper.look(this@ErrorActivity, it, logFile) }
+                    }.onFailure {
+                        if (it is CancellationException) throw it
+                        Logger.error("ErrorActivity", "Cannot tell why the game crashed", it)
+                    }
+                    hasHelp = help != null
+                }
+
                 ShareLinkOperation(
                     operation = viewModel.operation,
                     onChange = { viewModel.operation = it },
@@ -168,6 +210,29 @@ class ErrorActivity : BaseAppCompatActivity() {
                             this@ErrorActivity.requestedOrientation = it
                         },
                     ) {
+                        if (hasHelp) CrashHelpContent(
+                            help = help,
+                            failed = fixFailed,
+                            onFix = { fix ->
+                                scope.launch {
+                                    val next = help?.let { CrashHelper.apply(it, fix) }
+                                    if (next == null) fixFailed = true else startAgain(next)
+                                }
+                            },
+                            onHuntNext = { startAgain(AfterCrash(AfterCrash.Action.NEXT_ROUND, jvmCrash?.versionName.orEmpty())) },
+                            onHuntAnswer = { broken ->
+                                scope.launch {
+                                    ModHunter.answer(broken)
+                                    startAgain(AfterCrash(AfterCrash.Action.NEXT_ROUND, jvmCrash?.versionName.orEmpty()))
+                                }
+                            },
+                            onHuntStop = {
+                                scope.launch {
+                                    ModHunter.finish(turnOff = false)
+                                    startAgain(null)
+                                }
+                            }
+                        )
                         Text(
                             text = errorMessage.message,
                             style = MaterialTheme.typography.bodyMedium
@@ -180,6 +245,11 @@ class ErrorActivity : BaseAppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun startAgain(next: AfterCrash?) {
+        next?.save()
+        ProcessPhoenix.triggerRebirth(this)
     }
 
     private data class ErrorMessage(

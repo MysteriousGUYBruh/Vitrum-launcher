@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
 
 @Composable
 fun DefaultSwitch(
@@ -45,6 +46,10 @@ fun DefaultSwitch(
     colors: SwitchColors = SwitchDefaults.colors(),
     interactionSource: MutableInteractionSource? = null
 ) {
+    if (isGlassActive()) {
+        GlassSwitch(checked, onCheckedChange, modifier, enabled, interactionSource)
+        return
+    }
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,

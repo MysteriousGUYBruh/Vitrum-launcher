@@ -32,6 +32,9 @@ object GameSettings : SettingsRegistry() {
      */
     val skipGameIntegrityCheck = boolSetting("skipGameIntegrityCheck", false)
 
+    /** Looks for mods that cannot run together before every start */
+    val modCheckOnLaunch = boolSetting("modCheckOnLaunch", true)
+
     /**
      * 版本自定义信息
      */
@@ -86,6 +89,15 @@ object GameSettings : SettingsRegistry() {
 
     /** Turn down Minecraft's own graphics when a game starts */
     val boosterLightGraphics = boolSetting("boosterLightGraphics", false)
+
+    /** Lowers the resolution while that makes the game faster */
+    val boosterAutoResolution = boolSetting("boosterAutoResolution", false)
+
+    /** Says so before the phone gets hot */
+    val boosterHeatWarning = boolSetting("boosterHeatWarning", true)
+
+    /** The mode for all other versions, while a version with its own one is in force. Empty otherwise */
+    val boosterShared = stringSetting("boosterShared", "")
 
     /**
      * 已禁用的原生库插件列表

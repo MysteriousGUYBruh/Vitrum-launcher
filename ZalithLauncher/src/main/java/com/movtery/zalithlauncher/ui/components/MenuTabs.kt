@@ -20,8 +20,6 @@ package com.movtery.zalithlauncher.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -45,8 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -54,7 +50,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
@@ -65,10 +60,6 @@ data class MenuTab(
     val label: String? = null,
     val iconSize: Dp = 18.dp
 )
-
-//the leading edge of the pill hurries ahead and the trailing one follows, like a drop being pulled
-private val LeadingEdge = spring<Float>(dampingRatio = 0.75f, stiffness = 900f)
-private val TrailingEdge = spring<Float>(dampingRatio = 0.85f, stiffness = 260f)
 
 /** Tabs that share the full width, so none of them is cut off */
 @Composable
@@ -84,26 +75,12 @@ fun MenuTabs(
     }
     val glass = isGlassActive()
     val pillColor = MaterialTheme.colorScheme.secondaryContainer
-    val leading by animateFloatAsState(selected.toFloat(), LeadingEdge, label = "LeadingEdge")
-    val trailing by animateFloatAsState(selected.toFloat(), TrailingEdge, label = "TrailingEdge")
-
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
             .padding(horizontal = 8.dp, vertical = 6.dp)
-            .drawBehind {
-                val cell = size.width / tabs.size
-                val from = minOf(leading, trailing).coerceIn(0f, tabs.lastIndex.toFloat()) * cell
-                val to = (maxOf(leading, trailing).coerceIn(0f, tabs.lastIndex.toFloat()) + 1f) * cell
-                val pill = Size(to - from, size.height)
-                val topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - to else from, 0f)
-                if (glass) {
-                    drawGlassPill(pillColor, topLeft, pill, 1f)
-                } else {
-                    drawRoundRect(pillColor, topLeft, pill, CornerRadius(size.height / 2f))
-                }
-            },
+            .tabLens(count = tabs.size, selected = selected, onSelect = onSelect, pillColor = pillColor, glass = glass),
         verticalAlignment = Alignment.CenterVertically
     ) {
         tabs.forEachIndexed { index, tab ->

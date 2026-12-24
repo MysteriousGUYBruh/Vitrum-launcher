@@ -53,14 +53,15 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.game.sdl.SdlBridge
+import com.movtery.zalithlauncher.game.version.installed.Version
 import com.movtery.zalithlauncher.music.MusicPlayer
 import com.movtery.zalithlauncher.setting.ControlSettings
 import com.movtery.zalithlauncher.setting.GameUiSettings
+import com.movtery.zalithlauncher.setting.MusicSettings
 import com.movtery.zalithlauncher.setting.RendererSettings
 import com.movtery.zalithlauncher.setting.enums.FpsDisplayMode
 import com.movtery.zalithlauncher.setting.enums.GamepadInputMode
@@ -123,6 +124,9 @@ fun GameMenuSubscreen(
     enableTerracotta: Boolean,
     onOpenTerracottaMenu: () -> Unit,
     onRefreshWindowSize: () -> Unit,
+    version: Version,
+    canAddMouseKey: Boolean,
+    onAddMouseKey: () -> Unit,
     onInputMethod: () -> Unit,
     onSendKeycode: () -> Unit,
     onReplacementControl: () -> Unit,
@@ -173,7 +177,9 @@ fun GameMenuSubscreen(
                                 onInputMethod = onInputMethod,
                                 onSendKeycode = onSendKeycode,
                                 onReplacementControl = onReplacementControl,
-                                onEditLayout = onEditLayout
+                                onEditLayout = onEditLayout,
+                                canAddMouseKey = canAddMouseKey,
+                                onAddMouseKey = onAddMouseKey
                             )
                         }
                         1 -> ControlMouse(modifier = Modifier.fillMaxSize())
@@ -188,9 +194,9 @@ fun GameMenuSubscreen(
             }
         },
         rightMenuContent = {
-            //the music keeps playing, only the remote control is let go
+            //the music keeps playing, only the remote control is let go. The bar above the game needs it as well
             DisposableEffect(Unit) {
-                onDispose { MusicPlayer.disconnect() }
+                onDispose { if (!MusicSettings.barInGame.getValue()) MusicPlayer.disconnect() }
             }
 
             val tabs = listOf(
@@ -236,6 +242,8 @@ fun GameMenuSubscreen(
                     1 -> GameMusicPage(modifier = Modifier.onFocusChanged { typing = it.hasFocus })
                     2 -> GameBoosterPage(
                         fps = fps,
+                        version = version,
+                        closeScreen = closeScreen,
                         onRefreshWindowSize = onRefreshWindowSize
                     )
                 }
@@ -549,7 +557,9 @@ private fun ControlOverview(
     onInputMethod: () -> Unit,
     onSendKeycode: () -> Unit,
     onReplacementControl: () -> Unit,
-    onEditLayout: () -> Unit
+    onEditLayout: () -> Unit,
+    canAddMouseKey: Boolean,
+    onAddMouseKey: () -> Unit
 ) {
     val listState = rememberLazyListState()
     val sdlEnabled by SdlBridge.enabled.collectAsState()
@@ -569,6 +579,16 @@ private fun ControlOverview(
                     onInputMethod()
                     closeScreen()
                 },
+                color = color,
+                contentColor = contentColor,
+            )
+        }
+        //layouts from before there was one, or by someone who left it out
+        if (canAddMouseKey) item {
+            MenuTextButton(
+                modifier = Modifier.fillMaxWidth(),
+                text = stringResource(R.string.mouse_key_add),
+                onClick = onAddMouseKey,
                 color = color,
                 contentColor = contentColor,
             )

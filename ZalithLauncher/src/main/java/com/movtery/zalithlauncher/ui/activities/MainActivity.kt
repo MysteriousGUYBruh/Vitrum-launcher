@@ -49,12 +49,12 @@ import com.movtery.zalithlauncher.coroutine.TaskSystem
 import com.movtery.zalithlauncher.filemanager.FileManagerLauncher
 import com.movtery.zalithlauncher.filemanager.events.FileManagerEvent
 import com.movtery.zalithlauncher.filemanager.events.FileManagerEventRegistrar
+import com.movtery.zalithlauncher.game.booster.VersionBoost
 import com.movtery.zalithlauncher.game.control.ControlManager
 import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.BlockedFilesNotice
 import com.movtery.zalithlauncher.game.path.getVersionsHome
 import com.movtery.zalithlauncher.game.plugin.PluginLoader
 import com.movtery.zalithlauncher.game.renderer.Renderers
-import com.movtery.zalithlauncher.game.version.installed.Version
 import com.movtery.zalithlauncher.game.version.installed.VersionsManager
 import com.movtery.zalithlauncher.notification.NotificationManager
 import com.movtery.zalithlauncher.path.PathManager
@@ -65,7 +65,6 @@ import com.movtery.zalithlauncher.ui.base.BaseAppCompatActivity
 import com.movtery.zalithlauncher.ui.base.ObserveFullScreenSetting
 import com.movtery.zalithlauncher.ui.buildAppendedText
 import com.movtery.zalithlauncher.ui.components.LocalFileRevisions
-import com.movtery.zalithlauncher.ui.components.SimpleAlertDialog
 import com.movtery.zalithlauncher.ui.guide.NextTipLabel
 import com.movtery.zalithlauncher.ui.guide.rememberAppGuides
 import com.movtery.zalithlauncher.ui.screens.NestedNavKey
@@ -73,6 +72,7 @@ import com.movtery.zalithlauncher.ui.screens.NormalNavKey
 import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.BlockedFilesDialog
 import com.movtery.zalithlauncher.ui.screens.content.elements.Background
 import com.movtery.zalithlauncher.ui.screens.content.elements.LaunchGameOperation
+import com.movtery.zalithlauncher.ui.screens.content.elements.ModDoctorDialogs
 import com.movtery.zalithlauncher.ui.screens.content.elements.TitleTaskFlowDialog
 import com.movtery.zalithlauncher.ui.screens.content.navigateToLogView
 import com.movtery.zalithlauncher.ui.screens.content.navigateToWeb
@@ -80,6 +80,7 @@ import com.movtery.zalithlauncher.ui.screens.main.MainScreen
 import com.movtery.zalithlauncher.ui.screens.main.crashlogs.LogShareMenu
 import com.movtery.zalithlauncher.ui.screens.main.crashlogs.LogShareMenuOperation
 import com.movtery.zalithlauncher.ui.screens.main.crashlogs.ShareLinkOperation
+import com.movtery.zalithlauncher.ui.screens.prism.isGameRunning
 import com.movtery.zalithlauncher.ui.theme.ZalithLauncherTheme
 import com.movtery.zalithlauncher.ui.theme.festivals.FestivalEffects
 import com.movtery.zalithlauncher.ui.theme.festivals.FestivalTapObserver
@@ -104,6 +105,7 @@ import com.movtery.zalithlauncher.viewmodel.EventViewModel
 import com.movtery.zalithlauncher.viewmodel.LaunchGameViewModel
 import com.movtery.zalithlauncher.viewmodel.LogShareViewModel
 import com.movtery.zalithlauncher.viewmodel.LogsUploadViewModel
+import com.movtery.zalithlauncher.viewmodel.ModDoctorViewModel
 import com.movtery.zalithlauncher.viewmodel.ModifyVersionOperation
 import com.movtery.zalithlauncher.viewmodel.ModifyVersionViewModel
 import com.movtery.zalithlauncher.viewmodel.ModpackConfirmUseMobileDataOperation
@@ -154,6 +156,9 @@ class MainActivity : BaseAppCompatActivity() {
      * 启动游戏ViewModel
      */
     private val launchGameViewModel: LaunchGameViewModel by viewModels()
+
+    /** Checks the mods before the game starts and looks for the one that breaks it */
+    private val modDoctorViewModel: ModDoctorViewModel by viewModels()
 
     /**
      * 错误信息ViewModel
@@ -208,6 +213,8 @@ class MainActivity : BaseAppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         watchGlassPerformance()
+        //the last game may have had a booster mode of its own
+        if (!isGameRunning(this)) VersionBoost.leave()
         //处理外部导入
         val isImporting = handleImportIfNeeded(intent)
 
@@ -234,6 +241,19 @@ class MainActivity : BaseAppCompatActivity() {
                 }
             }
         }
+
+        lifecycleScope.launch {
+            modDoctorViewModel.plays.collect { (version, quickPlay, checked) ->
+                launchGameViewModel.updateOperation(
+                    if (checked) LaunchGameOperation.RealLaunch(version, quickPlay)
+                    else LaunchGameOperation.TryLaunch(version, quickPlay, skipModCheck = true)
+                )
+            }
+        }
+        lifecycleScope.launch {
+            modDoctorViewModel.changed.collect { eventViewModel.sendEvent(EventViewModel.Event.ModsChanged) }
+        }
+        modDoctorViewModel.resume()
 
         //事件处理
         lifecycleScope.launch {
@@ -271,6 +291,7 @@ class MainActivity : BaseAppCompatActivity() {
                     is EventViewModel.Event.Launch.PlaySave -> {
                         launchGameViewModel.quickPlaySave(event.version, event.saveName)
                     }
+                    is EventViewModel.Event.CheckMods -> modDoctorViewModel.check(event.version)
                     is EventViewModel.Event.LogShare.ShareGameLog -> {
                         val file = event.logFile
                         if (file.exists()) {
@@ -366,6 +387,7 @@ class MainActivity : BaseAppCompatActivity() {
                                 screenKey = NormalNavKey.VersionsManager
                             )
                         },
+                        checkMods = modDoctorViewModel::beforeLaunch,
                         navigateToWeb = { url ->
                             screenBackStackModel.mainScreen.backStack.navigateToWeb(url)
                         },
@@ -376,6 +398,8 @@ class MainActivity : BaseAppCompatActivity() {
                             screenBackStackModel.mainScreen.currentKey is NormalNavKey.WebScreen
                         }
                     )
+
+                    ModDoctorDialogs(modDoctorViewModel)
 
                     //启动游戏流程展示
                     val launchFlow by launchGameViewModel.launchFlow.collectAsStateWithLifecycle()

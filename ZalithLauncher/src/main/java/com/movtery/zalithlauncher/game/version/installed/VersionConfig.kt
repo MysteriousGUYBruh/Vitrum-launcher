@@ -128,6 +128,10 @@ class VersionConfig(
         get() = getStringNotNull(field)
     @SerializedName("ramAllocation")
     var ramAllocation: Int = -1
+    /** What the booster is set to for this version alone, empty to follow all others */
+    @SerializedName("boosterPreset")
+    var boosterPreset: String = ""
+        get() = getStringNotNull(field)
     @SerializedName("touchVibrateDuration")
     var touchVibrateDuration: Int = 100
     @SerializedName("touchVibrateKind")
@@ -197,7 +201,10 @@ class VersionConfig(
         ramAllocation,
         touchVibrateDuration,
         touchVibrateKind,
-    ).also { it.group = group }
+    ).also {
+        it.group = group
+        it.boosterPreset = boosterPreset
+    }
 
     /**
      * 判断此配置与另一个配置所承载的设置是否存在差异
@@ -220,6 +227,7 @@ class VersionConfig(
                 getStringNotNull(versionSummary) != getStringNotNull(other.versionSummary) ||
                 getStringNotNull(serverIp) != getStringNotNull(other.serverIp) ||
                 ramAllocation != other.ramAllocation ||
+                boosterPreset != other.boosterPreset ||
                 touchVibrateDuration != other.touchVibrateDuration ||
                 touchVibrateKind != other.touchVibrateKind
     }
@@ -291,6 +299,7 @@ class VersionConfig(
             writeInt(ramAllocation)
             writeInt(touchVibrateDuration)
             writeInt(touchVibrateKind?.ordinal ?: -1)
+            writeString(boosterPreset)
         }
     }
 
@@ -338,7 +347,7 @@ class VersionConfig(
                 ramAllocation,
                 touchVibrateDuration,
                 touchVibrateKind,
-            )
+            ).also { it.boosterPreset = parcel.readString().orEmpty() }
         }
 
         override fun newArray(size: Int): Array<VersionConfig?> {
