@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="ZalithLauncher/src/main/ic_launcher-playstore.png" width="120" alt="Vitrum Launcher">
+</p>
+
 # Vitrum Launcher
 
 **Unofficial modified version of [Zalith Launcher 2](https://github.com/ZalithLauncher/ZalithLauncher2)**, based on release 2.9.3.
@@ -7,7 +11,6 @@ Not made, endorsed or supported by the Zalith Launcher team. Please don't report
 
 Vitrum is in early testing, so expect bugs. Not in yet:
 
-- **CurseForge search and modpacks** need an API key that has been applied for. Until then the CurseForge website is shown inside the launcher, and mods, resource packs, shaders and worlds can be added from there. Modrinth works fully.
 - **Microsoft accounts** are off. Offline and Ely.by accounts work, but most big servers only let Microsoft accounts in.
 - **YouTube searches** are limited to 100 a day for everyone together. Your own free key in the music settings lifts that.
 
@@ -82,10 +85,9 @@ Please report bugs in the [issues](https://github.com/MysteriousGUYBruh/Vitrum-l
 - The launcher frees its image caches while the game runs. Android's performance game mode is supported.
 
 **CurseForge**
-- Without a key, the CurseForge website is shown inside the download page. The launcher's filters search it, and one button leads to the files for the wanted game version. The last step, the download itself, happens in a browser tab, because CurseForge only lets apps download with a key.
-- Whatever was downloaded is recognized (mod, resource pack, shader pack or world) and added to the instance you choose, with a warning if a mod is made for another loader. Nothing on the website is read, clicked or downloaded automatically, and its advertisements stay. Modpacks need the key.
-- Your own API key can be entered in Settings → Launcher, no custom build needed. It is checked with CurseForge, kept on the device and sent to nobody else.
+- Search, downloads and modpacks work out of the box. Mods, resource packs, shaders, worlds and modpacks are found and installed in the launcher, with a warning if a mod is made for another loader.
 - Files whose authors disabled third-party distribution are never downloaded. The launcher opens their CurseForge page instead, also for mods inside modpacks.
+- You can enter your own CurseForge API key in Settings → Launcher to use instead of the built-in one. It is checked with CurseForge, kept on the device and sent to nobody else.
 
 **Removed**
 - Sponsor pop-ups, sponsor list and effects, and the updater, which would have offered the official APK.
