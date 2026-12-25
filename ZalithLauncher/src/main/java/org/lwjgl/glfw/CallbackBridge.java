@@ -245,9 +245,19 @@ public class CallbackBridge {
         CallbackBridge.sendKeycode(keyCode, keyChar, scancode, modifiers, status);
     }
 
+    private static final Handler KEY_TAP_HANDLER = new Handler(Looper.getMainLooper());
+    /**
+     * How long a one-shot key tap is held down before it is released. A zero-length
+     * press (down and up in the same input poll) is dropped by the game's per-frame
+     * key handling, which is why tapping a hotbar slot used to need several taps to
+     * register. Holding for a couple of frames makes a single tap reliable.
+     */
+    private static final long KEY_TAP_HOLD_MS = 40L;
+
     public static void sendKeyPress(int keyCode) {
-        sendKeyPress(keyCode, CallbackBridge.getCurrentMods(), true);
-        sendKeyPress(keyCode, CallbackBridge.getCurrentMods(), false);
+        final int modifiers = CallbackBridge.getCurrentMods();
+        sendKeyPress(keyCode, modifiers, true);
+        KEY_TAP_HANDLER.postDelayed(() -> sendKeyPress(keyCode, modifiers, false), KEY_TAP_HOLD_MS);
     }
 
     public static void sendMouseButton(int button, boolean status) {

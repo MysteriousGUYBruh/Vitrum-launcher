@@ -13,6 +13,7 @@ Vitrum is in early testing, so expect bugs. Not in yet:
 
 - **Microsoft accounts** are off. Offline and Ely.by accounts work, but most big servers only let Microsoft accounts in.
 - **YouTube searches** are limited to 100 a day for everyone together. Your own free key in the music settings lifts that.
+- **AI crash analysis** shares a Gemini free-tier daily limit across everyone. Your own free key in Settings → Launcher lifts that.
 
 Please report bugs in the [issues](https://github.com/MysteriousGUYBruh/Vitrum-launcher/issues), with your phone, Android version, Minecraft version and the log.
 
@@ -36,6 +37,9 @@ Please report bugs in the [issues](https://github.com/MysteriousGUYBruh/Vitrum-l
 - Settings → Launcher → Interface style switches between liquid glass and a fan-made desktop style with a toolbar, grouped instances and an action sidebar. That style is inspired by the layout of Prism Launcher. It uses none of its code, icons or artwork and is not affiliated with it.
 - The desktop style can be recolored: ten themes, and accent, window, instance list and text on their own, with a picker or a hex code. Colors that would make something unreadable are corrected.
 
+**Weather**
+- A snow or rain effect can be turned on over the launcher at any time of year, apart from the festival calendar: Settings → Launcher → Weather effect. It uses the same particle engine as the festival snow.
+
 **Booster**
 - Power saver, Balanced and Performance set resolution, frame limit, refresh rate and JVM tuning together. Your own values are kept as *Custom*. Also in the in-game menu.
 - The frame limit is enforced where frames are presented, so it works with every renderer and game version.
@@ -53,6 +57,7 @@ Please report bugs in the [issues](https://github.com/MysteriousGUYBruh/Vitrum-l
 - *Fix it for me* gets the right files from Modrinth. A file is only installed if its hash is right and it really is the mod that was asked for. Replaced mods are turned off, not deleted.
 - After a crash, the log and the crash report are read, and the page says in plain words what happened, with a button for the fix: missing mods, memory, Java version, broken files, renderer, or the mod whose code was running.
 - The bad mod finder does what is otherwise done by hand: it starts the game with half of the mods until the broken one is left, keeps mods together with what they need, and turns everything back on afterwards. Worlds are moved out of the way while it runs, because a world loses what came from a mod if it is opened without it.
+- An optional *Analyze crash with AI* button on the crash page sends the log to Google Gemini and shows the cause and a fix in plain words. It runs only on a tap, the offline helper still works without it, and your own Gemini key can be entered in Settings → Launcher.
 
 **Music**
 - Songs from [Audius](https://audius.co), where artists publish music for free streaming: search, tap, and they play without a window. No key needed. Songs that an artist does not offer to every app are left out. Not affiliated with Audius.
@@ -67,7 +72,9 @@ Please report bugs in the [issues](https://github.com/MysteriousGUYBruh/Vitrum-l
 - Audius, radio and songs from the phone keep playing during the game, behind other apps, with the screen off and after the launcher was closed, with controls in the notification and in the in-game menu. Stations that drop out are reconnected. Songs from YouTube pause when leaving, as its rules demand.
 
 **Controls**
+- The default control layout is a beginner-friendly Pojav-style set by Farzx (modified), with the mouse key added. The original Zalith layout is bundled as *Vitrum (Classic)* and can be picked in Settings → Controls.
 - A mouse key for control layouts switches between moving a pointer and touching directly, as in Zalith Launcher 1. The default layout has one, and the in-game menu adds it to others.
+- A tap on a hotbar slot is held for a moment before release, so a single tap selects the slot every time. A zero-length press was sometimes dropped by the game, which is why switching a slot used to take several taps.
 
 **Worlds**
 - One tap saves a world as a zip file, in the folder and format of Minecraft's own backups. Restoring saves the current state first.
@@ -113,6 +120,7 @@ Optional keys, as environment variables or files in the project root:
 | `OAUTH_CLIENT_ID` | `.oauth_client_id.txt` | Microsoft sign-in |
 | `CURSEFORGE_API_KEY` | `.curseforge_api.txt` | CurseForge downloads |
 | `YOUTUBE_API_KEY` | `.youtube_api.txt` | Music search without a key of one's own. Google allows 100 searches a day for the key as a whole, shared by everyone who uses the build |
+| `GEMINI_API_KEY` | `.gemini_api.txt` | AI crash analysis. A Gemini free-tier key, shared by everyone who uses the build |
 
 ### On GitHub
 

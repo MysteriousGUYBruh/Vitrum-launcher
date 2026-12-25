@@ -29,6 +29,7 @@ import com.movtery.zalithlauncher.setting.enums.DarkMode
 import com.movtery.zalithlauncher.setting.enums.GlassMode
 import com.movtery.zalithlauncher.setting.enums.MirrorSourceType
 import com.movtery.zalithlauncher.setting.enums.UiStyle
+import com.movtery.zalithlauncher.setting.enums.WeatherEffect
 import com.movtery.zalithlauncher.ui.theme.ColorThemeType
 
 object LauncherSettings : SettingsRegistry() {
@@ -90,6 +91,9 @@ object LauncherSettings : SettingsRegistry() {
      */
     val launcherFestivalEffects = boolSetting("launcherFestivalEffects", false)
 
+    /** Weather effect the user turns on over the launcher (snow/rain), apart from festivals */
+    val launcherWeatherEffect = enumSetting("launcherWeatherEffect", WeatherEffect.OFF)
+
     /**
      * 启用页面切换动画
      */
@@ -150,6 +154,9 @@ object LauncherSettings : SettingsRegistry() {
 
     /** CurseForge API key entered by the user, preferred over the one of the build */
     val curseForgeApiKey = stringSetting("curseForgeApiKey", "")
+
+    /** Gemini API key entered by the user, preferred over the one of the build (for AI crash analysis) */
+    val geminiApiKey = stringSetting("geminiApiKey", "")
 
     /**
      * 游戏内容下载源

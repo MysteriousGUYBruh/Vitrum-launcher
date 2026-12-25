@@ -4,6 +4,7 @@ import com.movtery.layer_controller.event.ClickEvent
 import com.movtery.layer_controller.layout.ControlLayout
 import com.movtery.layer_controller.layout.EmptyControlLayout
 import com.movtery.layer_controller.layout.loadLayoutFromString
+import com.movtery.zalithlauncher.ui.control.event.LAUNCHER_EVENT_SWITCH_IME
 import com.movtery.zalithlauncher.ui.control.event.LAUNCHER_EVENT_SWITCH_MOUSE
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -30,7 +31,8 @@ class MouseKeyTest {
         val key = new.mouseKeys().single()
         assertEquals(ClickEvent.Type.LauncherEvent, key.clickEvents.single().type)
         assertEquals("Mouse", key.text.default)
-        assertEquals("beside the key for the keyboard", current.mouseKeys().single().position.y, key.position.y)
+        val keyboardY = old.layers.flatMap { it.normalButtons }.first { button -> button.clickEvents.any { it.key == LAUNCHER_EVENT_SWITCH_IME } }.position.y
+        assertEquals("beside the key for the keyboard", keyboardY, key.position.y)
         assertTrue(old.layers.flatMap { it.normalButtons }.none { it.position == key.position })
         assertEquals(old.layers.sumOf { it.normalButtons.size } + 1, new.layers.sumOf { it.normalButtons.size })
         assertNull("nothing that it could look like", EmptyControlLayout.withMouseKey())

@@ -69,8 +69,12 @@ import com.materialkolor.PaletteStyle
 import com.movtery.colorpicker.ColorPickerController
 import com.movtery.colorpicker.components.HueBarPicker
 import com.movtery.colorpicker.rememberColorPickerController
+import com.movtery.zalithlauncher.BuildKeys
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.contract.MediaPickerContract
+import com.movtery.zalithlauncher.game.modcheck.GeminiCrashAnalysis
+import com.movtery.zalithlauncher.ui.components.ApiKeyDialog
+import com.movtery.zalithlauncher.utils.network.cleanApiKey
 import com.movtery.zalithlauncher.coroutine.Task
 import com.movtery.zalithlauncher.coroutine.TaskSystem
 import com.movtery.zalithlauncher.path.PathManager
@@ -81,6 +85,7 @@ import com.movtery.zalithlauncher.setting.enums.DarkMode
 import com.movtery.zalithlauncher.setting.enums.GlassMode
 import com.movtery.zalithlauncher.setting.enums.MirrorSourceType
 import com.movtery.zalithlauncher.setting.enums.UiStyle
+import com.movtery.zalithlauncher.setting.enums.WeatherEffect
 import com.movtery.zalithlauncher.setting.enums.applyLanguage
 import com.movtery.zalithlauncher.setting.unit.floatRange
 import com.movtery.zalithlauncher.ui.androidText
@@ -278,6 +283,16 @@ fun LauncherSettingsScreen(
                         summary = stringResource(R.string.settings_launcher_festivals_effects_summary)
                     )
 
+                    ListSettingsCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        position = CardPosition.Middle,
+                        unit = LauncherSettings.launcherWeatherEffect,
+                        items = WeatherEffect.entries,
+                        title = stringResource(R.string.settings_launcher_weather_title),
+                        summary = stringResource(R.string.settings_launcher_weather_summary),
+                        getItemText = { stringResource(it.nameRes) }
+                    )
+
                     SwitchSettingsCard(
                         modifier = Modifier.fillMaxWidth(),
                         position = CardPosition.Bottom,
@@ -466,6 +481,25 @@ fun LauncherSettingsScreen(
                         title = stringResource(R.string.curseforge_key_title),
                         summary = curseForgeKeySummary(),
                         onClick = { showKeyDialog = true }
+                    )
+
+                    var showGeminiDialog by remember { mutableStateOf(false) }
+                    if (showGeminiDialog) ApiKeyDialog(
+                        title = stringResource(R.string.gemini_key_title),
+                        text = stringResource(R.string.gemini_key_dialog_text),
+                        rejectedText = stringResource(R.string.gemini_key_rejected),
+                        helpUrl = "https://aistudio.google.com/app/apikey",
+                        initialKey = LauncherSettings.geminiApiKey.getValue(),
+                        check = { GeminiCrashAnalysis.checkKey(it) },
+                        onSave = { key, _ -> LauncherSettings.geminiApiKey.save(key) },
+                        onDismissRequest = { showGeminiDialog = false }
+                    )
+                    SettingsCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        position = CardPosition.Middle,
+                        title = stringResource(R.string.gemini_key_title),
+                        summary = geminiKeySummary(),
+                        onClick = { showGeminiDialog = true }
                     )
 
                     IntSliderSettingsCard(
@@ -961,5 +995,16 @@ private fun BackgroundOperation(
                 changeOperation(BackgroundOperation.None)
             }
         }
+    }
+}
+
+/** Which Gemini key is in use, never the whole key */
+@Composable
+private fun geminiKeySummary(): String {
+    val own = cleanApiKey(LauncherSettings.geminiApiKey.state)
+    return when {
+        own.isNotEmpty() -> stringResource(R.string.api_key_summary_own, own.takeLast(4))
+        BuildKeys.GEMINI_API.isNotBlank() -> stringResource(R.string.api_key_summary_built_in)
+        else -> stringResource(R.string.gemini_key_summary_none)
     }
 }

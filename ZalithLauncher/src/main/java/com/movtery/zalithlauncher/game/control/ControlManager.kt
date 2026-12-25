@@ -159,6 +159,13 @@ object ControlManager {
         } catch (e: Exception) {
             Logger.warning(TAG, "Failed to unpack default control layout", e)
         }
+        //also keep the classic layout available, so anyone who preferred it can pick it in the control settings
+        try {
+            val classic = getNewRandomFile()
+            context.copyAssetFile(fileName = "layouts/vitrum_classic.json", output = classic, overwrite = false)
+        } catch (e: Exception) {
+            Logger.warning(TAG, "Failed to unpack the classic control layout", e)
+        }
     }
 
     /**

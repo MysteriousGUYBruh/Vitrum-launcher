@@ -50,8 +50,16 @@ fun FestivalEffects(
     modifier: Modifier = Modifier,
 ) {
     val enableEffects = LauncherSettings.launcherFestivalEffects.state
-    val effectTypes = remember(festivals) { FestivalEffectType.of(festivals) }
-    if (!enableEffects || effectTypes.isEmpty()) return
+    val weather = LauncherSettings.launcherWeatherEffect.state
+    val festivalTypes = remember(festivals) { FestivalEffectType.of(festivals) }
+    //the user's own snow/rain choice runs regardless of the festival calendar
+    val effectTypes = remember(enableEffects, weather, festivalTypes) {
+        buildList {
+            if (enableEffects) addAll(festivalTypes)
+            weather.effect?.let { add(it) }
+        }.distinct()
+    }
+    if (effectTypes.isEmpty()) return
 
     val isDark = isLauncherInDarkTheme()
     if (rememberAnimationsRemoved()) return

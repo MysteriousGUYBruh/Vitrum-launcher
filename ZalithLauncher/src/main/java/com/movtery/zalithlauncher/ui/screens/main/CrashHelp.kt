@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -30,6 +31,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +45,7 @@ import com.movtery.zalithlauncher.game.modcheck.CrashCause
 import com.movtery.zalithlauncher.game.modcheck.CrashDoctor
 import com.movtery.zalithlauncher.game.modcheck.CrashFinding
 import com.movtery.zalithlauncher.game.modcheck.GameSetup
+import com.movtery.zalithlauncher.game.modcheck.GeminiCrashAnalysis
 import com.movtery.zalithlauncher.game.modcheck.ModCheck
 import com.movtery.zalithlauncher.game.modcheck.ModFixer
 import com.movtery.zalithlauncher.game.modcheck.ModHunt
@@ -53,6 +60,7 @@ import com.movtery.zalithlauncher.utils.platform.getMaxMemoryForSettings
 import com.movtery.zalithlauncher.utils.platform.getTotalMemory
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** What can be done with one tap */
@@ -77,7 +85,8 @@ data class CrashHelp(
     val fixes: List<CrashFix>,
     val memory: Int,
     val renderer: String,
-    val hunt: ModHunt?
+    val hunt: ModHunt?,
+    val log: File
 )
 
 object CrashHelper {
@@ -92,7 +101,7 @@ object CrashHelper {
         val renderers = Renderers.getRenderers()
         val renderer = renderers.firstOrNull { it.getUniqueIdentifier() == version.getRenderer() } ?: renderers.last()
         val mods = ModCheck.enabledMods(ModCheck.modsDirOf(version)).size
-        CrashHelp(version, finding, fixes(context, version, finding, memory, renderer.getUniqueIdentifier(), mods), memory, used ?: renderer.getRendererName(), hunt)
+        CrashHelp(version, finding, fixes(context, version, finding, memory, renderer.getUniqueIdentifier(), mods), memory, used ?: renderer.getRendererName(), hunt, log)
     }
 
     private fun fixes(context: Context, version: Version, finding: CrashFinding, memory: Int, renderer: String, mods: Int): List<CrashFix> = buildList {
@@ -176,6 +185,7 @@ fun CrashHelpContent(
             help.hunt != null -> HuntRound(help.hunt, onHuntNext, onHuntAnswer, onHuntStop)
             else -> Reason(help, onFix)
         }
+        if (help != null && help.hunt == null) AiAnalysis(help)
         if (failed) Text(
             text = stringResource(R.string.crash_help_failed),
             style = MaterialTheme.typography.bodyMedium,
@@ -256,3 +266,62 @@ private fun Reason(help: CrashHelp, onFix: (CrashFix) -> Unit) {
         }
     }
 }
+
+/** Optional AI read of the crash. Only appears when a Gemini key is set up, and only sends on a tap. */
+@Composable
+private fun AiAnalysis(help: CrashHelp) {
+    if (!GeminiCrashAnalysis.isAvailable()) return
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<GeminiCrashAnalysis.Result?>(null) }
+
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        when (val shown = result) {
+            null -> {
+                Text(
+                    text = stringResource(R.string.crash_ai_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    enabled = !loading,
+                    onClick = {
+                        loading = true
+                        scope.launch {
+                            result = GeminiCrashAnalysis.analyze(help.log, help.finding)
+                            loading = false
+                        }
+                    }
+                ) { Text(stringResource(R.string.crash_ai_button)) }
+                if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            is GeminiCrashAnalysis.Result.Answer -> {
+                Text(stringResource(R.string.crash_ai_title), style = MaterialTheme.typography.titleMedium)
+                SelectionContainer {
+                    Text(text = shown.text, style = MaterialTheme.typography.bodyMedium)
+                }
+                TextButton(onClick = { result = null }) { Text(stringResource(R.string.crash_ai_again)) }
+            }
+            is GeminiCrashAnalysis.Result.Failed -> {
+                Text(
+                    text = aiError(shown.reason),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+                TextButton(onClick = { result = null }) { Text(stringResource(R.string.crash_ai_again)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun aiError(reason: GeminiCrashAnalysis.Reason): String = stringResource(
+    when (reason) {
+        GeminiCrashAnalysis.Reason.NO_KEY -> R.string.crash_ai_error_no_key
+        GeminiCrashAnalysis.Reason.BAD_KEY -> R.string.crash_ai_error_bad_key
+        GeminiCrashAnalysis.Reason.RATE_LIMIT -> R.string.crash_ai_error_rate
+        GeminiCrashAnalysis.Reason.OFFLINE -> R.string.crash_ai_error_offline
+        GeminiCrashAnalysis.Reason.EMPTY -> R.string.crash_ai_error_empty
+        GeminiCrashAnalysis.Reason.UNKNOWN -> R.string.crash_ai_error_unknown
+    }
+)

@@ -418,6 +418,7 @@ buildKeys {
     string("URL_HOME", launcherUrl, true)
     string("CURSEFORGE_API", getKeyFromLocal("CURSEFORGE_API_KEY", ".curseforge_api.txt", defaultCurseForgeApiKey), true)
     string("YOUTUBE_API", getKeyFromLocal("YOUTUBE_API_KEY", ".youtube_api.txt"), true)
+    string("GEMINI_API", getKeyFromLocal("GEMINI_API_KEY", ".gemini_api.txt"), true)
     string("BUILD_ARCH", projectArch)
 }
 

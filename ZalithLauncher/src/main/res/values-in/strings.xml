@@ -1104,6 +1104,11 @@
     <string name="festivals_april_fools">Selamat Hari April Mop!</string>
     <string name="festivals_christmas">Selamat Natal!</string>
     <string name="settings_launcher_festivals_effects_title">Festival Easter Egg</string>
+    <string name="settings_launcher_weather_title">Efek cuaca</string>
+    <string name="settings_launcher_weather_summary">Salju atau hujan di peluncur, kapan saja.</string>
+    <string name="settings_launcher_weather_off">Mati</string>
+    <string name="settings_launcher_weather_snow">Salju</string>
+    <string name="settings_launcher_weather_rain">Hujan</string>
     <string name="settings_launcher_festivals_effects_summary">Tampilkan efek Easter Egg yang tetap aktif pada periode waktu tertentu</string>
     <string name="control_manage_import">Impor Layout Kontrol</string>
     <string name="control_editor_layers_delete">Apakah Anda yakin ingin menghapus layer kontrol %s?</string>
@@ -2016,6 +2021,21 @@
     <plurals name="booster_heat_soon">
         <item quantity="other">HP akan panas dalam sekitar %d menit dan bisa melambat.</item>
     </plurals>
+    <string name="crash_ai_note">Kamu bisa minta AI membaca log dan menyarankan perbaikan. Log dikirim ke Google Gemini.</string>
+    <string name="crash_ai_button">Analisis crash dengan AI</string>
+    <string name="crash_ai_title">Saran AI</string>
+    <string name="crash_ai_again">Tanya lagi</string>
+    <string name="crash_ai_error_no_key">Belum ada kunci Gemini. Tambahkan di Pengaturan → Peluncur.</string>
+    <string name="crash_ai_error_bad_key">Kunci Gemini ditolak. Periksa di Pengaturan → Peluncur.</string>
+    <string name="crash_ai_error_rate">Gemini sedang sibuk (batas harian tercapai). Coba lagi nanti, atau tambahkan kuncimu sendiri di pengaturan.</string>
+    <string name="crash_ai_error_offline">Tidak ada internet. Sambungkan lalu coba lagi.</string>
+    <string name="crash_ai_error_empty">AI tidak memberi jawaban. Coba lagi.</string>
+    <string name="crash_ai_error_unknown">Analisis AI gagal. Coba lagi nanti.</string>
+    <string name="gemini_key_title">Kunci API Gemini</string>
+    <string name="gemini_key_summary">Untuk analisis crash AI. Kuncimu sendiri (gratis), dipakai menggantikan bawaan.</string>
+    <string name="gemini_key_summary_none">Belum diatur. Analisis crash AI butuh kunci.</string>
+    <string name="gemini_key_dialog_text">Tempel kunci API Gemini milikmu. Dapatkan gratis di Google AI Studio. Disimpan di perangkat ini dan dipakai untuk analisis crash AI menggantikan kunci bawaan.</string>
+    <string name="gemini_key_rejected">Gemini menolak kunci ini. Periksa lalu coba lagi.</string>
     <string name="unofficial_notice">Versi modifikasi tidak resmi dari %1$s 2</string>
     <string name="unofficial_copyright">Berdasarkan karya © 2025–2026 MovTery dan kontributor, GPL-3.0</string>
     <string name="unofficial_upstream">Proyek asli</string>

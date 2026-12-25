@@ -970,7 +970,7 @@ abstract class DoctorRender : ScreenRender() {
     }
     protected fun crash(name: String, finding: CrashFinding, fixes: List<CrashFix>, hunt: ModHunt? = null, dark: Boolean = true) {
         prepare(dark, GlassMode.FULL)
-        val help = CrashHelp(version(), finding, fixes, 2048, "MobileGlues", hunt)
+        val help = CrashHelp(version(), finding, fixes, 2048, "MobileGlues", hunt, File.createTempFile("crash", ".log"))
         render(name) {
             ZalithLauncherTheme {
                 ErrorScreen(crashType = CrashType.GAME_CRASH, canUpload = true) {
