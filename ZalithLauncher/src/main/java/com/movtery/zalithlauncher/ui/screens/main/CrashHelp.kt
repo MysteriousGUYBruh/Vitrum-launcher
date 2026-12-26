@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.game.booster.TurboMode
 import com.movtery.zalithlauncher.game.modcheck.AfterCrash
 import com.movtery.zalithlauncher.game.modcheck.CrashCause
 import com.movtery.zalithlauncher.game.modcheck.CrashDoctor
@@ -70,6 +71,7 @@ sealed interface CrashFix {
     data class Java(val version: String, val runtime: String) : CrashFix
     data class RemoveArgument(val option: String) : CrashFix
     data class Renderer(val id: String, val name: String) : CrashFix
+    data object TurboOff : CrashFix
     data object CheckMods : CrashFix
     data object FindMod : CrashFix
 }
@@ -135,9 +137,13 @@ object CrashHelper {
             CrashCause.UNKNOWN -> if (mods > 0) add(CrashFix.CheckMods)
             CrashCause.CLOSED, CrashCause.NO_SPACE, CrashCause.WORLD -> Unit
         }
+        if (finding.cause in turboSuspects && TurboMode.isOn) add(0, CrashFix.TurboOff)
         val maybeMod = finding.cause in setOf(CrashCause.MOD, CrashCause.UNKNOWN, CrashCause.RENDERER, CrashCause.INCOMPATIBLE_MODS, CrashCause.WORLD)
         if (maybeMod && mods > 1) add(CrashFix.FindMod)
     }
+
+    /** What turbo mode can be to blame for, and where trying without it costs the least */
+    private val turboSuspects = setOf(CrashCause.UNKNOWN, CrashCause.RENDERER, CrashCause.MOD)
 
     /** @return what the launcher has to do next, null if it did not work */
     suspend fun apply(help: CrashHelp, fix: CrashFix): AfterCrash? = withContext(Dispatchers.IO) {
@@ -154,6 +160,10 @@ object CrashHelper {
                 config.saveWithThrowable()
                 GameSettings.jvmArgs.save(without(GameSettings.jvmArgs.getValue(), fix.option))
             }.isSuccess
+            CrashFix.TurboOff -> {
+                GameSettings.turboMode.save(false)
+                true
+            }
             CrashFix.CheckMods -> return@withContext AfterCrash(AfterCrash.Action.CHECK_MODS, name, help.finding.missing)
             CrashFix.FindMod -> return@withContext AfterCrash(AfterCrash.Action.FIND_MOD, name)
         }
@@ -243,13 +253,16 @@ private fun Reason(help: CrashHelp, onFix: (CrashFix) -> Unit) {
                 (details.firstOrNull()?.let { stringResource(R.string.crash_help_world_what, it) + " " }.orEmpty() + stringResource(R.string.crash_help_world_text))
         CrashCause.RENDERER -> stringResource(R.string.crash_help_renderer) to stringResource(R.string.crash_help_renderer_text, help.renderer)
         CrashCause.UNKNOWN -> stringResource(R.string.crash_help_unknown) to stringResource(
-            if (help.fixes.isEmpty()) R.string.crash_help_unknown_text else R.string.crash_help_unknown_mods
+            if (CrashFix.CheckMods !in help.fixes) R.string.crash_help_unknown_text else R.string.crash_help_unknown_mods
         )
     }
     Text(text = title, style = MaterialTheme.typography.titleLarge)
     Text(text = text, style = MaterialTheme.typography.bodyMedium)
     if (help.fixes.any { it is CrashFix.TurnOff } && help.finding.cause == CrashCause.MOD) {
         Text(stringResource(R.string.mod_off_world_note), style = MaterialTheme.typography.bodySmall)
+    }
+    if (CrashFix.TurboOff in help.fixes) {
+        Text(stringResource(R.string.turbo_crash_note), style = MaterialTheme.typography.bodyMedium)
     }
     if (help.fixes.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         help.fixes.forEachIndexed { index, fix ->
@@ -259,6 +272,7 @@ private fun Reason(help: CrashHelp, onFix: (CrashFix) -> Unit) {
                 is CrashFix.Java -> stringResource(R.string.crash_help_fix_java, fix.version)
                 is CrashFix.RemoveArgument -> stringResource(R.string.crash_help_fix_argument)
                 is CrashFix.Renderer -> stringResource(R.string.crash_help_fix_renderer, fix.name)
+                CrashFix.TurboOff -> stringResource(R.string.turbo_crash_off)
                 CrashFix.CheckMods -> stringResource(if (help.finding.cause == CrashCause.UNKNOWN) R.string.mod_check_button else R.string.crash_help_fix_mods)
                 CrashFix.FindMod -> stringResource(R.string.mod_hunt_button)
             }

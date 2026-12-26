@@ -213,6 +213,7 @@ class MainActivity : BaseAppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         watchGlassPerformance()
+        LauncherSettings.drawColorTheme()
         //the last game may have had a booster mode of its own
         if (!isGameRunning(this)) VersionBoost.leave()
         //处理外部导入

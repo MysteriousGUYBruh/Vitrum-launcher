@@ -37,6 +37,12 @@ class LiveTuningTest {
     }
 
     @Test
+    fun doesNotEvenTryIfTheProcessorIsKnownToBeBusy() {
+        val pilot = ResolutionPilot()
+        assertTrue((0L..600L).all { second -> pilot.next(second * 1000, 30f, 60, inWorld = true, pixelsMatter = false) == 0 })
+    }
+
+    @Test
     fun comesBackWhenThereIsRoom() {
         var heavy = true
         val phone = Phone { percent -> if (heavy) minOf(60f, 30f * 100f * 100f / (percent * percent)) else 60f }

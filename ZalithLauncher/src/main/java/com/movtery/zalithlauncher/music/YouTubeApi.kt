@@ -36,14 +36,23 @@ import java.net.URI
 import java.security.MessageDigest
 import java.time.Duration
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 private const val API = "https://www.googleapis.com/youtube/v3"
 private const val VIDEO_PARTS = "part=snippet,contentDetails,status"
-private const val MUSIC_CATEGORY = 10
 private const val CACHED_ANSWERS = 30
+
+/** Shorts, teasers and announcements are nothing to sit down for */
+private const val SHORTEST_MS = 4 * 60_000L
+
+/** Which videos a search prefers. The same for everyone, wherever the phone is */
+private const val REGION = "regionCode=US"
+private const val LANGUAGE = "relevanceLanguage=en"
 
 /** Where a key for the API is made */
 const val URL_YOUTUBE_KEY = "https://console.cloud.google.com/apis/library/youtube.googleapis.com"
@@ -61,7 +70,7 @@ internal fun usesSharedYouTubeKey(): Boolean =
     cleanApiKey(MusicSettings.youTubeApiKey.getValue()).isEmpty() && BuildKeys.YOUTUBE_API.isNotBlank()
 
 /**
- * Songs on YouTube, by its official Data API: https://developers.google.com/youtube/v3
+ * Videos on YouTube, by its official Data API: https://developers.google.com/youtube/v3
  *
  * Google allows a key 100 searches a day, everything else is nearly free. Answers are kept until the
  * launcher closes so that going back to a search does not cost another one.
@@ -72,13 +81,13 @@ object YouTubeApi {
         override fun removeEldestEntry(eldest: Map.Entry<String, List<Track>>) = size > CACHED_ANSWERS
     }
 
-    /** What to show for the text of the search field: charts for none, the song or playlist for a link */
+    /** What to show for the text of the search field: the chosen topic for none, the video or playlist for a link */
     suspend fun load(text: String): List<Track> = withContext(Dispatchers.IO) {
         val query = text.trim()
+        if (query.isEmpty()) return@withContext topic(MusicSettings.videoTopic.getValue())
         synchronized(answers) { answers[query.lowercase()] }?.let { return@withContext it }
         val link = youTubeLink(query)
         val tracks = when {
-            query.isEmpty() -> charts()
             link is YouTubeLink.Video -> listOf(video(link.id))
             link is YouTubeLink.Playlist -> playlist(link.id)
             else -> search(query)
@@ -104,25 +113,50 @@ object YouTubeApi {
         }
     }
 
-    private fun charts(): List<Track> {
-        val path = "videos?$VIDEO_PARTS&chart=mostPopular&videoCategoryId=$MUSIC_CATEGORY&maxResults=40"
-        val region = userCountry()
-        return parseVideos(
-            try {
-                get(if (region != null) "$path&regionCode=$region" else path)
-            } catch (e: YouTubeException) {
-                //not every country has charts of its own
-                if (e.reason != YouTubeException.Reason.OTHER) throw e
-                get(path)
-            }
-        )
+    /** The latest videos about [topic]. An older list is better than none */
+    internal suspend fun topic(topic: VideoTopic): List<Track> = withContext(Dispatchers.IO) {
+        val stored = VideoTopicStore.read(topic)
+        if (stored?.isFresh == true && stored.videos.isNotEmpty()) return@withContext stored.videos
+        try {
+            loadTopic(topic).also { if (it.isNotEmpty()) VideoTopicStore.write(topic, it) }
+        } catch (e: IOException) {
+            stored?.videos?.ifEmpty { null } ?: throw e
+        }
     }
+
+    private suspend fun loadTopic(topic: VideoTopic): List<Track> = coroutineScope {
+        var failure: IOException? = null
+        val uploads = topic.sources.map { source ->
+            async {
+                try {
+                    source to uploads(source.channel, topic.perSource)
+                } catch (e: IOException) {
+                    //channels come and go
+                    failure = e
+                    null
+                }
+            }
+        }.awaitAll().filterNotNull()
+        if (uploads.isEmpty()) throw failure ?: notAvailable()
+
+        val found = uploads.flatMap { it.second }.distinct().chunked(50)
+            .map { ids -> async { get("videos?$VIDEO_PARTS&id=${ids.joinToString(",")}") } }
+            .awaitAll()
+        takeTurns(uploads.map { (source, ids) -> found.flatMap { topicVideos(it, ids.toSet(), source.title) } })
+            .distinctBy { it.id }
+    }
+
+    /** Every channel has a list with all of its videos, the newest first */
+    private fun uploads(channel: String, count: Int): List<String> =
+        GLOBAL_JSON.decodeFromString<PlaylistAnswer>(
+            get("playlistItems?part=contentDetails&maxResults=$count&playlistId=UU${channel.removePrefix("UC")}")
+        ).items.mapNotNull { it.contentDetails?.videoId }
 
     private fun search(query: String): List<Track> {
         val found = GLOBAL_JSON.decodeFromString<SearchAnswer>(
             get(
-                "search?part=id&type=video&videoCategoryId=$MUSIC_CATEGORY&videoEmbeddable=true" +
-                        "&maxResults=30&q=${Uri.encode(query)}"
+                "search?part=id&type=video&videoEmbeddable=true" +
+                        "&maxResults=30&$REGION&$LANGUAGE&q=${Uri.encode(query)}"
             )
         )
         return videos(found.items.mapNotNull { it.id?.videoId })
@@ -156,7 +190,7 @@ object YouTubeApi {
         }
     }
 
-    /** Asks for a single song of the charts, which hardly counts against the daily limit */
+    /** Asks for a single video of the charts, which hardly counts against the daily limit */
     suspend fun check(key: String): ApiKeyCheck = withContext(Dispatchers.IO) {
         try {
             get("videos?part=id&chart=mostPopular&maxResults=1", key)
@@ -229,6 +263,8 @@ private class VideoItem(
 private class VideoSnippet(
     val title: String = "",
     val channelTitle: String = "",
+    val description: String = "",
+    val tags: List<String> = emptyList(),
     val liveBroadcastContent: String = "none",
     val thumbnails: Map<String, VideoThumbnail> = emptyMap()
 )
@@ -243,9 +279,29 @@ private class VideoDetails(val duration: String? = null)
 private class VideoStatus(val embeddable: Boolean = true)
 
 /** Leaves out what the embedded player refuses to play */
-internal fun parseVideos(json: String): List<Track> =
-    GLOBAL_JSON.decodeFromString<VideosAnswer>(json).items
-        .filter { it.status?.embeddable != false && it.snippet != null && it.snippet.liveBroadcastContent == "none" }
+internal fun parseVideos(json: String): List<Track> = GLOBAL_JSON.decodeFromString<VideosAnswer>(json).items.toTracks()
+
+/**
+ * The videos of a channel that belong to a topic: long enough, about Minecraft, and with a fitting title
+ * @param ids those of the channel, in its order
+ */
+internal fun topicVideos(json: String, ids: Set<String>, title: Regex?): List<Track> {
+    val byId = GLOBAL_JSON.decodeFromString<VideosAnswer>(json).items
+        .filter { video ->
+            val snippet = video.snippet ?: return@filter false
+            video.id in ids && snippet.liveBroadcastContent == "none" &&
+                    title?.containsMatchIn(snippet.title) != false &&
+                    (snippet.tags + snippet.title + snippet.description).any { it.contains("minecraft", ignoreCase = true) }
+        }
+        .toTracks()
+        .filter { it.durationMs >= SHORTEST_MS }
+        .associateBy { it.youTubeId }
+    return ids.mapNotNull(byId::get)
+}
+
+private fun List<VideoItem>.toTracks(): List<Track> =
+    this
+        .filter { it.status?.embeddable != false && it.snippet != null && it.snippet.liveBroadcastContent != "upcoming" }
         .map { video ->
             val snippet = checkNotNull(video.snippet)
             youTubeTrack(
@@ -256,7 +312,7 @@ internal fun parseVideos(json: String): List<Track> =
                 coverUri = snippet.thumbnails.let { it["medium"] ?: it["default"] }?.url
             )
         }
-        //lists show a song only once
+        //lists show a video only once
         .distinctBy { it.id }
 
 /** The API escapes some texts as if they went straight into a web page */

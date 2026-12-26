@@ -22,6 +22,7 @@ import android.content.Context
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.components.jre.ensureJnaNative
 import com.movtery.zalithlauncher.coroutine.Task
+import com.movtery.zalithlauncher.game.booster.TurboMode
 import com.movtery.zalithlauncher.game.path.getGameHome
 import com.movtery.zalithlauncher.game.versioninfo.models.GameManifest
 import com.movtery.zalithlauncher.game.versioninfo.models.VersionManifest
@@ -108,6 +109,7 @@ class MinecraftDownloader(
                             ))
                         }
                     )
+                    VerifiedFiles.save()
                 }
                 task.updateMessage(androidText(R.string.launch_check_environment))
                 val jnaManifests = jnaManifestProvider?.invoke()?.let(::listOf) ?: gameManifests
@@ -230,7 +232,8 @@ class MinecraftDownloader(
                 targetFile = targetFile,
                 sha1 = sha1,
                 size = size,
-                isDownloadable = isDownloadable
+                isDownloadable = isDownloadable,
+                trustVerified = mode == DownloadMode.VERIFY_AND_REPAIR && TurboMode.isOn
             )
         )
     }

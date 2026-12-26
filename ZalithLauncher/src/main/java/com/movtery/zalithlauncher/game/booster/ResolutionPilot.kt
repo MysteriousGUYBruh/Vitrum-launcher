@@ -70,9 +70,10 @@ internal class ResolutionPilot {
      * To be called about once a second
      * @param fps average of the last two seconds, null if it is unknown
      * @param inWorld menus and loading screens say nothing about the game
+     * @param pixelsMatter false if it is known that the processor is the limit. Trying would only make the game stumble
      * @return the step to use from now on, an index of [ResolutionSteps]
      */
-    fun next(now: Long, fps: Float?, target: Int, inWorld: Boolean): Int {
+    fun next(now: Long, fps: Float?, target: Int, inWorld: Boolean, pixelsMatter: Boolean = true): Int {
         if (!inWorld || fps == null) {
             since = -1L
             changedAt = now
@@ -80,7 +81,7 @@ internal class ResolutionPilot {
             return step
         }
         when (phase) {
-            Phase.WATCH -> watch(now, fps, target)
+            Phase.WATCH -> watch(now, fps, target, pixelsMatter)
             Phase.LOWER -> trial(now, fps)?.let { after ->
                 if (after >= before * 1.06f + 1f) {
                     lowerPause = FIRST_PAUSE_MS
@@ -106,8 +107,8 @@ internal class ResolutionPilot {
         return step
     }
 
-    private fun watch(now: Long, fps: Float, target: Int) {
-        val slow = fps < target * 0.9f && step < ResolutionSteps.lastIndex && now >= lowerFrom
+    private fun watch(now: Long, fps: Float, target: Int, pixelsMatter: Boolean) {
+        val slow = pixelsMatter && fps < target * 0.9f && step < ResolutionSteps.lastIndex && now >= lowerFrom
         val fast = fps >= target * 0.97f && step > 0 && now >= higherFrom
         if (!slow && !fast) {
             since = -1L

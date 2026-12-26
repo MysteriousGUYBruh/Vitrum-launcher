@@ -67,9 +67,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.movtery.zalithlauncher.game.booster.bottleneck
+import com.movtery.zalithlauncher.game.booster.USUAL_FPS
+import com.movtery.zalithlauncher.game.booster.Bottleneck
+import com.movtery.zalithlauncher.bridge.ZLBridge
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.game.booster.BoosterGuard
 import com.movtery.zalithlauncher.game.booster.BoosterMode
@@ -458,6 +463,20 @@ private fun FrameStatsCard(
                     value = stats?.let { "${it.slowestMs} ms" } ?: "–"
                 )
             }
+            val found = remember(stats, limit.fps) {
+                stats?.let { bottleneck(ZLBridge.getRenderLoad(), it.average, if (limit.fps > 0) limit.fps else USUAL_FPS) }
+            }
+            if (found != null) Text(
+                modifier = Modifier.alpha(0.85f),
+                text = stringResource(
+                    when (found) {
+                        Bottleneck.NONE -> R.string.booster_bottleneck_none
+                        Bottleneck.PROCESSOR -> R.string.booster_bottleneck_processor
+                        Bottleneck.GRAPHICS -> R.string.booster_bottleneck_graphics
+                    }
+                ),
+                style = MaterialTheme.typography.labelSmall
+            )
             if (limit.hold != FrameHold.NONE) {
                 Text(
                     text = stringResource(
@@ -477,7 +496,8 @@ internal fun LimitChip(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sidePadding: Dp = 0.dp
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -493,7 +513,7 @@ internal fun LimitChip(
         onClick = onClick
     ) {
         Text(
-            modifier = Modifier.padding(vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = sidePadding, vertical = 7.dp),
             text = text,
             style = MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.Center,

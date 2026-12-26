@@ -77,6 +77,8 @@ struct pojav_environ_s {
     _Atomic int64_t frameLimitNs; // Shortest time between two presented frames, 0 for no limit
     _Atomic uint32_t frameTimeCount; // Frames recorded so far, the latest ones are in frameTimesUs
     _Atomic uint32_t frameTimesUs[FRAME_TIMES]; // Ring of the times between presented frames
+    _Atomic int32_t renderThread; // The thread that presents the frames, 0 before the first one
+    _Atomic int32_t renderLoad; // Percent of a frame that this thread computes instead of waiting, -1 if unknown
 #define ADD_CALLBACK_WWIN(NAME) \
     GLFW_invoke_##NAME##_func* GLFW_invoke_##NAME;
     ADD_CALLBACK_WWIN(Char);

@@ -50,9 +50,12 @@ import com.movtery.zalithlauncher.setting.MusicSettings
 /** Smallest player that YouTube allows. Nothing may cover it either */
 val YouTubePlayerMinSize = 200.dp
 
-/** The picture of [YouTubePlayer]. The music pauses when it leaves the screen */
+/**
+ * The picture of [YouTubePlayer]. The video pauses when it leaves the screen
+ * @param controls YouTube's own controls, with the button for the whole screen
+ */
 @Composable
-fun YouTubePlayerView(modifier: Modifier = Modifier) {
+fun YouTubePlayerView(modifier: Modifier = Modifier, controls: Boolean = false) {
     Box(
         modifier = modifier.background(Color.Black),
         contentAlignment = Alignment.Center
@@ -60,7 +63,7 @@ fun YouTubePlayerView(modifier: Modifier = Modifier) {
         if (!remember { isWebViewAvailable() }) {
             Text(
                 modifier = Modifier.padding(all = 12.dp),
-                text = stringResource(R.string.youtube_music_no_web_view),
+                text = stringResource(R.string.youtube_no_web_view),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White,
                 textAlign = TextAlign.Center
@@ -70,14 +73,14 @@ fun YouTubePlayerView(modifier: Modifier = Modifier) {
         if (!YouTubePlayer.isGone) key(YouTubePlayer.generation) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { YouTubePlayer.createView(it) ?: View(it) },
+                factory = { YouTubePlayer.createView(it, controls) ?: View(it) },
                 onRelease = { (it as? WebView)?.let(YouTubePlayer::releaseView) }
             )
         }
     }
 }
 
-/** Stops the music while the app is not on the screen, and goes on when it is back */
+/** Stops the video while the app is not on the screen, and goes on when it is back */
 @Composable
 fun PauseYouTubeWhenLeaving() {
     val owner = LocalLifecycleOwner.current

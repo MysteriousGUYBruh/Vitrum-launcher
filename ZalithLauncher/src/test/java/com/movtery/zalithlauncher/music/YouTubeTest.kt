@@ -33,10 +33,11 @@ class YouTubeTest {
               "contentDetails":{"duration":"PT1H2M3S"},"status":{"embeddable":true}},
             {"id":"bbbbbbbbbbb","snippet":{"title":"Blocked","channelTitle":"X"},"status":{"embeddable":false}},
             {"id":"ccccccccccc","snippet":{"title":"Live","channelTitle":"X","liveBroadcastContent":"live"},"contentDetails":{"duration":"P0D"}},
+            {"id":"eeeeeeeeeee","snippet":{"title":"Soon","channelTitle":"X","liveBroadcastContent":"upcoming"}},
             {"id":"ddddddddddd","snippet":{"title":"No length","channelTitle":"X"}}
             ],"pageInfo":{"totalResults":4}}"""
         )
-        assertEquals(listOf("aaaaaaaaaaa", "ddddddddddd"), tracks.map { it.youTubeId })
+        assertEquals("live ones can be watched, announced ones not yet", listOf("aaaaaaaaaaa", "ccccccccccc", "ddddddddddd"), tracks.map { it.youTubeId })
         with(tracks.first()) {
             assertEquals("Rock & Roll '24", title)
             assertEquals("Some Band", artist)

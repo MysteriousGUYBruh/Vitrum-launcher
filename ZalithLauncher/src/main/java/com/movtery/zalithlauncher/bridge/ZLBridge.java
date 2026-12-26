@@ -73,6 +73,10 @@ public final class ZLBridge {
     @Keep public static native void setFrameLimit(int fps);
     /** Fills in the times of the latest frames in microseconds and returns how many there are */
     @Keep public static native int getFrameTimes(int[] outTimes);
+    /** The thread that presents the frames, 0 before the first one */
+    @Keep public static native int getRenderThread();
+    /** Percent of a frame that this thread computes instead of waiting for the graphics chip, -1 if unknown */
+    @Keep public static native int getRenderLoad();
     @Keep public static native void moveWindow(int xOffset, int yOffset);
     @Keep public static native int renderAWTScreenFrame(int[] outArray);
 

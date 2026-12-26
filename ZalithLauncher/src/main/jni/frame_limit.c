@@ -5,16 +5,50 @@
 // instead of drawing frames nobody asked for. Also keeps the times of the latest frames, which tell
 // more about stutter than the number of frames in a second.
 //
+// The CPU time of the thread that draws tells what a frame waits for: a thread that is busy all the
+// time is what holds the game back, one that sleeps waits for the graphics chip.
+//
 
 #include <jni.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "environ/environ.h"
 
 static int64_t sNext = 0;
+static int64_t sSlept = 0; // By the limiter, since the last frame
+
+static int64_t clockNs(clockid_t clock) {
+    struct timespec ts;
+    clock_gettime(clock, &ts);
+    return ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+static void recordLoad(int64_t now) {
+    static int64_t sLast = 0, sLastCpu = 0;
+    static float sLoad = -1;
+    int64_t cpu = clockNs(CLOCK_THREAD_CPUTIME_ID);
+    int32_t thread = gettid();
+    if (atomic_load_explicit(&pojav_environ->renderThread, memory_order_relaxed) != thread) {
+        atomic_store_explicit(&pojav_environ->renderThread, thread, memory_order_relaxed);
+        sLoad = -1;
+    } else {
+        int64_t frame = now - sLast - sSlept;
+        // Loading screens and pauses say nothing about the frames
+        if (frame > 0 && frame < 500000000LL) {
+            float load = (float) (cpu - sLastCpu) * 100 / (float) frame;
+            if (load > 100) load = 100;
+            sLoad = sLoad < 0 ? load : sLoad + (load - sLoad) / 64;
+        }
+    }
+    atomic_store_explicit(&pojav_environ->renderLoad, (int32_t) sLoad, memory_order_relaxed);
+    sLast = now;
+    sLastCpu = cpu;
+    sSlept = 0;
+}
 
 static void recordFrame(int64_t now) {
     static int64_t sLast = 0;
@@ -33,6 +67,7 @@ void frameLimitWait(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     int64_t now = ts.tv_sec * 1000000000LL + ts.tv_nsec;
     recordFrame(now);
+    recordLoad(now);
 
     int64_t frame = atomic_load_explicit(&pojav_environ->frameLimitNs, memory_order_relaxed);
     if (frame <= 0) {
@@ -49,6 +84,7 @@ void frameLimitWait(void) {
     ts.tv_sec = sNext / 1000000000LL;
     ts.tv_nsec = sNext % 1000000000LL;
     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) != 0);
+    sSlept = clockNs(CLOCK_MONOTONIC) - now;
 }
 
 JNIEXPORT void JNICALL
@@ -70,4 +106,14 @@ Java_com_movtery_zalithlauncher_bridge_ZLBridge_getFrameTimes(JNIEnv *env, __att
     }
     (*env)->SetIntArrayRegion(env, out, 0, count, times);
     return count;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_movtery_zalithlauncher_bridge_ZLBridge_getRenderThread(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jclass clazz) {
+    return atomic_load_explicit(&pojav_environ->renderThread, memory_order_relaxed);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_movtery_zalithlauncher_bridge_ZLBridge_getRenderLoad(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jclass clazz) {
+    return atomic_load_explicit(&pojav_environ->renderLoad, memory_order_relaxed);
 }

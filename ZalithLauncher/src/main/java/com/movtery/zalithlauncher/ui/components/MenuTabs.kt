@@ -48,12 +48,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.ui.theme.glass.isGlassActive
 import com.movtery.zalithlauncher.ui.theme.prism.isPrismStyle
+
+/** From this many on, names go below the icons because there is no room next to them */
+private const val STACKED_FROM = 4
 
 data class MenuTab(
     @param:DrawableRes val icon: Int,
@@ -78,7 +82,7 @@ fun MenuTabs(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(if (tabs.isStacked()) 56.dp else 48.dp)
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .tabLens(count = tabs.size, selected = selected, onSelect = onSelect, pillColor = pillColor, glass = glass),
         verticalAlignment = Alignment.CenterVertically
@@ -96,6 +100,7 @@ fun MenuTabs(
                         onClick = { onSelect(index) }
                     ),
                 tab = tab,
+                stacked = tabs.isStacked(),
                 color = if (index == selected) MaterialTheme.colorScheme.onSecondaryContainer
                 else MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -113,7 +118,7 @@ private fun FlatTabs(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(modifier = modifier) {
-        Row(modifier = Modifier.fillMaxWidth().height(36.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().height(if (tabs.isStacked()) 44.dp else 36.dp)) {
             tabs.forEachIndexed { index, tab ->
                 val open = index == selected
                 Box(
@@ -129,6 +134,7 @@ private fun FlatTabs(
                     TabContent(
                         modifier = Modifier.fillMaxWidth().fillMaxHeight(),
                         tab = tab,
+                        stacked = tabs.isStacked(),
                         color = if (open) colors.onSurface else colors.onSurfaceVariant,
                         iconColor = colors.primary
                     )
@@ -139,35 +145,51 @@ private fun FlatTabs(
     }
 }
 
+private fun List<MenuTab>.isStacked() = size >= STACKED_FROM && all { it.label != null }
+
 @Composable
 private fun TabContent(
     tab: MenuTab,
+    stacked: Boolean,
     color: Color,
     modifier: Modifier = Modifier,
     iconColor: Color = Color.Unspecified
 ) {
     val tint by animateColorAsState(color, label = "TabColor")
-    Row(
-        modifier = modifier.padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
-    ) {
+    val icon = @Composable {
         Icon(
             modifier = Modifier.size(tab.iconSize),
             painter = painterResource(tab.icon),
             contentDescription = null,
             tint = if (iconColor == Color.Unspecified) tint else iconColor
         )
+    }
+    val name = @Composable { nameModifier: Modifier, style: TextStyle ->
         tab.label?.let { label ->
             Text(
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = nameModifier,
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = style,
                 color = tint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+    if (stacked) Column(
+        modifier = modifier.padding(horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        icon()
+        name(Modifier, MaterialTheme.typography.labelSmall)
+    } else Row(
+        modifier = modifier.padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+    ) {
+        icon()
+        name(Modifier.weight(1f, fill = false), MaterialTheme.typography.labelMedium)
     }
 }
 

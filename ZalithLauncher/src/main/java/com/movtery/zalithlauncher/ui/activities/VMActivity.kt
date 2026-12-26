@@ -103,6 +103,8 @@ import com.movtery.zalithlauncher.bridge.ZLBridgeStates
 import com.movtery.zalithlauncher.game.account.Account
 import com.movtery.zalithlauncher.game.booster.BoosterGuard
 import com.movtery.zalithlauncher.game.booster.LiveTuning
+import com.movtery.zalithlauncher.game.booster.DrawingFirst
+import com.movtery.zalithlauncher.game.booster.TurboMode
 import com.movtery.zalithlauncher.game.input.AWTCharSender
 import com.movtery.zalithlauncher.game.input.CharacterSenderStrategy
 import com.movtery.zalithlauncher.game.input.LWJGLCharSender
@@ -519,7 +521,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
 
         window?.apply {
             setBackgroundDrawable(NativeColor.BLACK.toDrawable())
-            if (RendererSettings.sustainedPerformance.getValue()) {
+            if (RendererSettings.sustainedPerformance.getValue() && !TurboMode.isOn) {
                 setSustainedPerformanceMode(true)
             }
             addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) // 防止系统息屏
@@ -527,6 +529,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
 
         getSystemService(DisplayManager::class.java)?.registerDisplayListener(displayListener, null)
         applyMaxRefreshRatePolicy()
+        TurboMode.tellSystem(this, loading = true)
 
         //错误信息展示
         lifecycleScope.launch {
@@ -594,6 +597,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
 
         BoosterGuard.start(this, lifecycleScope)
         LiveTuning.start(lifecycleScope)
+        if (TurboMode.isOn) DrawingFirst.start(lifecycleScope)
         lifecycleScope.launch {
             LiveTuning.percent.drop(1).collect { requestRefreshWindowSize(vmViewModel.screenSize.value) }
         }
@@ -1075,7 +1079,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     /** 应用“请求最高刷新率”策略 */
     fun applyMaxRefreshRatePolicy() {
         val display = currentDisplay() ?: return
-        if (!RendererSettings.requestMaxRefreshRate.getValue()) {
+        if (!RendererSettings.requestMaxRefreshRate.getValue() && !TurboMode.isOn) {
             requestedRefreshRate = 0f
             setPreferredDisplayModeId(lowPowerModeId(display, RendererSettings.frameLimit.getValue()))
             return

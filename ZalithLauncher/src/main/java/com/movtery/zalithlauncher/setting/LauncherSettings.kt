@@ -31,6 +31,7 @@ import com.movtery.zalithlauncher.setting.enums.MirrorSourceType
 import com.movtery.zalithlauncher.setting.enums.UiStyle
 import com.movtery.zalithlauncher.setting.enums.WeatherEffect
 import com.movtery.zalithlauncher.ui.theme.ColorThemeType
+import kotlin.random.Random
 
 object LauncherSettings : SettingsRegistry() {
     /**
@@ -42,6 +43,18 @@ object LauncherSettings : SettingsRegistry() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ColorThemeType.DYNAMIC
         else ColorThemeType.EMBERMIRE
     )
+
+    /** What a phone without dynamic colors starts with, one of them at random */
+    private val calmColorThemes = listOf(ColorThemeType.URBAN_ASH, ColorThemeType.MISTWAVE)
+
+    /**
+     * Below Android 12 there are no colors from the wallpaper. As long as nobody has chosen any, one of
+     * [calmColorThemes] is drawn and kept. A color picked by hand is never touched.
+     */
+    fun drawColorTheme(sdk: Int = Build.VERSION.SDK_INT, random: Random = Random.Default) {
+        if (sdk >= Build.VERSION_CODES.S || launcherMMKV().contains(launcherColorTheme.key)) return
+        launcherColorTheme.save(calmColorThemes.random(random))
+    }
 
     /**
      * 自定义颜色主题色

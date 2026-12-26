@@ -54,24 +54,22 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movtery.zalithlauncher.R
-import com.movtery.zalithlauncher.music.HiddenYouTube
 import com.movtery.zalithlauncher.music.MusicPlayer
 import com.movtery.zalithlauncher.music.MusicState
 import com.movtery.zalithlauncher.music.YouTubePlayer
 import com.movtery.zalithlauncher.music.youTubeId
 import com.movtery.zalithlauncher.setting.MusicSettings
 import com.movtery.zalithlauncher.ui.components.MarqueeText
-import com.movtery.zalithlauncher.ui.components.MusicAppQuestion
 import com.movtery.zalithlauncher.ui.components.PauseYouTubeWhenLeaving
 import com.movtery.zalithlauncher.ui.components.YouTubePlayerMinSize
 import com.movtery.zalithlauncher.ui.components.YouTubePlayerView
@@ -85,6 +83,10 @@ import com.movtery.zalithlauncher.ui.theme.onCardColor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
+/** The smallest that YouTube allows, and the shape of a video in the same height */
+private val SmallPicture = DpSize(YouTubePlayerMinSize, YouTubePlayerMinSize)
+private val BigPicture = DpSize(YouTubePlayerMinSize * 16 / 9, YouTubePlayerMinSize)
+
 private val BarWidth = 160.dp
 private val BarHeight = 32.dp
 internal val BarButtonSize = 28.dp
@@ -94,15 +96,14 @@ private val Gap = 6.dp
 /** The bar goes away completely after this time. Opening the game menu brings it back */
 private const val BAR_MS = 4_000L
 
-/** How long a paused song keeps its page */
+/** How long a paused video keeps its page */
 private const val BREAK_MS = 20_000L
 
 /**
- * The picture of the playing song from YouTube. YouTube wants it to be visible and uncovered while
- * it plays, so it lies above everything else and moves to the free middle while the menu is open.
+ * The video that plays above the game. YouTube wants it to be visible and uncovered, so it lies above
+ * everything else and moves to the free middle while the menu is open.
  * The buttons float next to it on a pill of their own, which goes away after a moment.
- * As soon as the music pauses it gives the screen back to the game. The menu lets it go on.
- * It is as small as allowed, and [HiddenYouTube] hands the song to an app that needs no window.
+ * As soon as the video pauses it gives the screen back to the game. The menu lets it go on.
  */
 @Composable
 fun YouTubePlayerWindow(
@@ -110,8 +111,6 @@ fun YouTubePlayerWindow(
     modifier: Modifier = Modifier,
     player: MusicState = MusicPlayer.state.collectAsStateWithLifecycle().value
 ) {
-    val context = LocalContext.current
-    MusicAppQuestion()
     player.track?.takeIf { it.youTubeId != null } ?: return
     PauseYouTubeWhenLeaving()
     val showing = player.playing || player.loading || player.failed
@@ -132,11 +131,13 @@ fun YouTubePlayerWindow(
     }
     val barOpen = barWanted || menuOpen || player.failed
     val barAlpha by animateFloatAsState(if (barOpen && showing) 1f else 0f)
+    val big = MusicSettings.windowBig.state
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val shape = if (big && !menuOpen) BigPicture else SmallPicture
         val sizes = with(LocalDensity.current) {
             WindowSizes(
                 screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()),
-                picture = YouTubePlayerMinSize.toPx(),
+                picture = shape.toSize(),
                 bar = BarHeight.toPx(),
                 margin = FloatingMargin.toPx(),
                 gap = Gap.toPx()
@@ -147,7 +148,7 @@ fun YouTubePlayerWindow(
         Surface(
             modifier = Modifier
                 .offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
-                .size(if (showing) YouTubePlayerMinSize else 0.dp),
+                .size(if (showing) shape else DpSize.Zero),
             shape = MaterialTheme.shapes.medium,
             color = Color.Transparent,
             shadowElevation = if (showing) 4.dp else 0.dp
@@ -159,7 +160,7 @@ fun YouTubePlayerWindow(
             val save = { MusicSettings.windowPlace.save(place) }
             ButtonPill(
                 modifier = Modifier
-                    .offset { IntOffset((at.x + (YouTubePlayerMinSize - BarWidth).toPx() / 2).roundToInt(), sizes.barTop(at).roundToInt()) }
+                    .offset { IntOffset((at.x + (shape.width - BarWidth).toPx() / 2).roundToInt(), sizes.barTop(at).roundToInt()) }
                     .size(width = BarWidth, height = BarHeight)
                     .alpha(barAlpha)
                     .pointerInput(menuOpen) {
@@ -176,7 +177,7 @@ fun YouTubePlayerWindow(
                         }
                     }
             ) {
-                BarButtons(player, onHide = { HiddenYouTube.hide(context) })
+                BarButtons(player, big)
             }
         }
     }
@@ -201,30 +202,30 @@ internal open class FloatingArea(screen: Size, item: Size, private val margin: F
 /** Where the picture and its buttons go */
 internal class WindowSizes(
     private val screen: Size,
-    private val picture: Float,
+    private val picture: Size,
     private val bar: Float,
     margin: Float,
     private val gap: Float
-) : FloatingArea(screen, Size(picture, picture), margin) {
+) : FloatingArea(screen, picture, margin) {
     /** Between the two sides of the menu, together with the buttons */
-    val middle = Offset((screen.width - picture) / 2, ((screen.height - picture - gap - bar) / 2).coerceAtLeast(0f))
+    val middle = Offset((screen.width - picture.width) / 2, ((screen.height - picture.height - gap - bar) / 2).coerceAtLeast(0f))
 
     /** Below the picture, or above it where there is no room. Never on it, YouTube does not allow that */
     fun barTop(picture: Offset): Float {
-        val below = picture.y + this.picture + gap
+        val below = picture.y + this.picture.height + gap
         return if (below + bar <= screen.height) below else picture.y - gap - bar
     }
 }
 
 @Composable
-private fun RowScope.BarButtons(player: MusicState, onHide: () -> Unit) {
+private fun RowScope.BarButtons(player: MusicState, big: Boolean) {
     val button = Modifier.size(BarButtonSize)
     if (player.failed) {
         MarqueeText(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 4.dp),
-            text = stringResource(R.string.music_playback_failed),
+            text = stringResource(R.string.video_failed),
             style = MaterialTheme.typography.labelMedium
         )
     } else {
@@ -232,7 +233,10 @@ private fun RowScope.BarButtons(player: MusicState, onHide: () -> Unit) {
         PlayButton(player, button)
     }
     NextButton(button)
-    if (!player.failed) BarButton(R.drawable.ic_visibility_off_outlined, stringResource(R.string.music_hide_window), onClick = onHide)
+    if (!player.failed) BarButton(
+        icon = if (big) R.drawable.ic_page_shrink else R.drawable.ic_page_expand,
+        description = stringResource(if (big) R.string.video_window_smaller else R.string.video_window_bigger)
+    ) { MusicSettings.windowBig.save(!big) }
     BarButton(R.drawable.ic_close, stringResource(R.string.generic_close), onClick = YouTubePlayer::close)
 }
 

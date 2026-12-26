@@ -38,6 +38,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -48,6 +49,9 @@ private const val API = "https://api.modrinth.com/v2"
 
 /** Downloads to try before giving up on a missing mod */
 private const val MAX_TRIES = 4
+
+/** What a mod needs may need something itself */
+private const val COMPLETING_ROUNDS = 3
 
 @Serializable
 internal class FoundFile(val url: String, val filename: String, val primary: Boolean = false, val size: Long = 0L, val hashes: Map<String, String> = emptyMap())
@@ -142,18 +146,67 @@ class ModFixer(private val setup: GameSetup, private val modsDir: File) {
         return null
     }
 
+    /**
+     * Adds the [performanceMods] that exist for this setup, and what they need to run
+     * @return the names of the new mods, empty if there was nothing to add
+     */
+    suspend fun addPerformanceMods(): List<String> {
+        val before = ModCheck.enabledMods(modsDir).map { it.name }.toSet()
+        val present = ModCheck.read(modsDir).orEmpty().flatMapTo(HashSet()) { it.provides.keys + it.id }
+
+        suspend fun add(project: String) {
+            val version = newest(project, releaseOnly = true) ?: return
+            val facts = install(version.file ?: return) { it.id !in present && fits(it) } ?: return
+            present += facts.provides.keys + facts.id
+            version.dependencies.filter { it.type == "required" }.mapNotNull { it.project }.forEach { add(it) }
+        }
+
+        try {
+            //asked again for each one, because the first renderer rules out the others
+            performanceMods.forEach { mod -> if (mod in wantedPerformanceMods(present)) add(mod.slug) }
+            completeNewMods(before)
+        } catch (e: Exception) {
+            //half of them could keep the game from starting
+            withContext(NonCancellable + Dispatchers.IO) { newMods(before).forEach { it.delete() } }
+            throw e
+        }
+        val added = newMods(before).map { it.name }.toSet()
+        return ModCheck.read(modsDir).orEmpty().filter { it.fileName in added }.map { it.name }
+    }
+
+    private fun newMods(before: Set<String>) = ModCheck.enabledMods(modsDir).filter { it.name !in before }
+
+    /** The site does not know everything that a mod needs, the mods themselves do. Those that stay unhappy go again */
+    private suspend fun completeNewMods(before: Set<String>) {
+        suspend fun issues(): List<ModIssue> {
+            val new = newMods(before).map { it.name }.toSet()
+            return ModCheck.check(setup, ModCheck.read(modsDir).orEmpty()).filter { issue -> issue.files.any { it in new } }
+        }
+        repeat(COMPLETING_ROUNDS) {
+            val missing = issues().filterIsInstance<ModIssue.Missing>().ifEmpty { return@repeat }
+            missing.forEach { fix(it) }
+        }
+        repeat(COMPLETING_ROUNDS) {
+            val unhappy = issues().flatMap { it.files }.filter { it !in before }.distinct()
+            unhappy.forEach { name ->
+                Logger.warning(TAG, "$name does not fit in here")
+                File(modsDir, name).delete()
+            }
+        }
+    }
+
     private suspend fun projectsNeededBy(mod: File): List<String> = quietly {
         val hash = withContext(Dispatchers.IO) { sha1(mod) }
         GLOBAL_JSON.decodeFromString<FoundVersion>(GLOBAL_CLIENT.get("$API/version_file/$hash?algorithm=sha1").safeBodyAsText())
             .dependencies.filter { it.type == "required" }.mapNotNull { it.project }
     }.orEmpty()
 
-    private suspend fun newest(project: String): FoundVersion? = quietly {
+    private suspend fun newest(project: String, releaseOnly: Boolean = false): FoundVersion? = quietly {
         val loaders = if (setup.slug == "quilt") """["quilt","fabric"]""" else """["${setup.slug}"]"""
         val url = "$API/project/${project.encodeURLParameter()}/version?loaders=${loaders.encodeURLParameter()}" +
                 "&game_versions=${"""["${setup.minecraft}"]""".encodeURLParameter()}"
         val versions = GLOBAL_JSON.decodeFromString<List<FoundVersion>>(GLOBAL_CLIENT.get(url).safeBodyAsText())
-        versions.firstOrNull { it.type == "release" } ?: versions.firstOrNull()
+        versions.firstOrNull { it.type == "release" } ?: versions.firstOrNull().takeIf { !releaseOnly }
     }
 
     /** Nothing found is an ordinary answer here, no connection is not */

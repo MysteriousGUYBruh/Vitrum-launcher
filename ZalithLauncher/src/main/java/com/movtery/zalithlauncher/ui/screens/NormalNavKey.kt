@@ -109,6 +109,10 @@ sealed interface NormalNavKey : TitledNavKey {
         @Serializable data object Music : Settings {
             @Contextual override val title: AndroidStringText = androidText(R.string.settings_tab_music)
         }
+        /** Videos from YouTube */
+        @Serializable data object Videos : Settings {
+            @Contextual override val title: AndroidStringText = androidText(R.string.settings_tab_videos)
+        }
         /** 关于屏幕 */
         @Serializable data object AboutInfo : Settings {
             @Contextual override val title: AndroidStringText = androidText(R.string.settings_tab_info_about)

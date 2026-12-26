@@ -104,7 +104,7 @@ internal data class SavedSong(
 
 /**
  * Songs in the launcher's own music folder: imported, or simply copied there. And links to songs on
- * Audius and YouTube and to radio stations
+ * Audius, radio stations and videos on YouTube
  */
 object MusicLibrary {
     private val directory: File get() = File(PathManager.DIR_FILES_EXTERNAL, "music")
@@ -116,6 +116,11 @@ object MusicLibrary {
     private val mutex = Mutex()
     private val _tracks = MutableStateFlow<List<Track>>(emptyList())
     val tracks = _tracks.asStateFlow()
+
+    private val _videos = MutableStateFlow<List<Track>>(emptyList())
+
+    /** Saved videos from YouTube, the newest first */
+    val videos = _videos.asStateFlow()
 
     /** Reads the folder. Only new and changed files are opened */
     suspend fun refresh() = mutex.withLock {
@@ -148,7 +153,7 @@ object MusicLibrary {
 
     private fun writeVideos(videos: List<SavedVideo>) {
         runCatching { videoIndex.writeText(GLOBAL_JSON.encodeToString(videos)) }
-            .onFailure { Logger.warning(TAG, "Failed to save the songs from YouTube", it) }
+            .onFailure { Logger.warning(TAG, "Failed to save the videos", it) }
     }
 
     private fun Track.toSavedStation() = SavedStation(checkNotNull(stationId), title, artist, uri, coverUri, pageUrl, hls)
@@ -173,7 +178,7 @@ object MusicLibrary {
             .onFailure { Logger.warning(TAG, "Failed to save the songs from Audius", it) }
     }
 
-    /** Remembers songs from Audius and YouTube and stations. Only the links are kept, never the music */
+    /** Remembers songs from Audius, stations and videos. Only the links are kept, never the music */
     suspend fun save(tracks: List<Track>) = mutex.withLock {
         withContext(Dispatchers.IO) {
             directory.mkdirs()
@@ -202,9 +207,9 @@ object MusicLibrary {
         if (stored.toSet() != known.values.toSet()) writeIndex(stored)
         val now = System.currentTimeMillis()
         _tracks.value = (
-            stored.map { it.toTrack() } + readVideos().map { it.toTrack(now) } + readStations().map { it.toTrack() } +
-                    readSongs().map { it.toTrack() }
+            stored.map { it.toTrack() } + readStations().map { it.toTrack() } + readSongs().map { it.toTrack() }
         ).sortedBy { it.title.lowercase() }
+        _videos.value = readVideos().map { it.toTrack(now) }.asReversed()
     }
 
     private fun StoredTrack.toTrack() = Track(

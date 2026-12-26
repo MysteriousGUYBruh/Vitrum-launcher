@@ -19,6 +19,8 @@
 package com.movtery.zalithlauncher.game.renderer.renderers
 
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.game.booster.TURBO_SHADER_CACHE
+import com.movtery.zalithlauncher.game.booster.TurboMode
 import com.movtery.zalithlauncher.game.renderer.ConfigurableRenderer
 import com.movtery.zalithlauncher.game.renderer.config.ConfigScalar
 import com.movtery.zalithlauncher.game.renderer.config.ConfigTarget
@@ -255,8 +257,15 @@ object MobileGluesRenderer : ConfigurableRenderer {
 
     override fun getConfiguredEnv(config: ResolvedRendererConfig): Map<String, String> {
         val mgDir = File(PathManager.DIR_FILES_PRIVATE, "mobileglues")
-        writeMobileGluesConfig(mgDir, config.jsonFields)
+        writeMobileGluesConfig(mgDir, if (TurboMode.isOn) withBigShaderCache(config.jsonFields) else config.jsonFields)
         return config.environment + ("MG_DIR_PATH" to mgDir.absolutePath)
+    }
+
+    internal fun withBigShaderCache(fields: Map<String, ConfigScalar>): Map<String, ConfigScalar> {
+        val chosen = (fields["maxGlslCacheSize"] as? ConfigScalar.IntValue)?.value ?: 0
+        //-1 is for no cache at all, which somebody must have wanted
+        return if (chosen < 0) fields
+        else fields + ("maxGlslCacheSize" to ConfigScalar.IntValue(maxOf(chosen, TURBO_SHADER_CACHE)))
     }
 
     override fun getDlopenLibrary(): Lazy<List<String>> = lazy { emptyList() }

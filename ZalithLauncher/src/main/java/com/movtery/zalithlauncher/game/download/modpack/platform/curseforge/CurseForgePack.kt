@@ -22,9 +22,7 @@ import com.google.gson.JsonParseException
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.coroutine.Task
 import com.movtery.zalithlauncher.game.addons.modloader.ModLoader
-import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.BlockedDistributionException
-import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.BlockedFile
-import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.curseForgeFilePage
+import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.curseForgeCdnUrl
 import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.models.getPlatformClassesOrNull
 import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.models.getSHA1
 import com.movtery.zalithlauncher.game.download.addon.platform.mcim.mapMCIMMirrorUrls
@@ -90,16 +88,8 @@ class CurseForgePack(
                                 projectID = manifestFile.projectID.toString()
                             )
                         }.data
-                        val url = version.downloadUrl ?: throw BlockedDistributionException(
-                            BlockedFile(
-                                name = project.name,
-                                pageUrl = curseForgeFilePage(
-                                    projectUrl = project.links.websiteUrl,
-                                    projectId = manifestFile.projectID.toString(),
-                                    fileId = manifestFile.fileID.toString()
-                                )
-                            )
-                        )
+                        //fall back to the public CDN when the author disabled third-party distribution
+                        val url = version.downloadUrl ?: curseForgeCdnUrl(version.id, fileName)
                         //通过项目类型指定目标下载目录
                         val folder = project.getPlatformClassesOrNull()
                             ?.versionFolder?.folderName

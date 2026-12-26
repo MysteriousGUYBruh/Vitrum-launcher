@@ -33,6 +33,7 @@ import com.movtery.zalithlauncher.game.account.isMicrosoftAccount
 import com.movtery.zalithlauncher.game.account.isReloginRequired
 import com.movtery.zalithlauncher.game.account.microsoft.validateAccessToken
 import com.movtery.zalithlauncher.game.account.refreshMicrosoft
+import com.movtery.zalithlauncher.game.booster.TurboMode
 import com.movtery.zalithlauncher.game.booster.cleanMemory
 import com.movtery.zalithlauncher.game.download.game.GameLibDownloader
 import com.movtery.zalithlauncher.game.renderer.RendererInterface
@@ -259,7 +260,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 )
             }
 
-            if (GameSettings.cleanMemoryOnLaunch.getValue()) {
+            if (GameSettings.cleanMemoryOnLaunch.getValue() || TurboMode.isOn) {
                 addTask(
                     icon = R.drawable.ic_speed,
                     title = androidText(R.string.booster_clean_title)

@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 private const val TAG = "LiveTuning"
 
 /** What the game is brought up to if the player has not set a limit */
-private const val USUAL_FPS = 60
+internal const val USUAL_FPS = 60
 
 internal const val TEST_SETTLE_SECONDS = 3
 internal const val TEST_MEASURE_SECONDS = 7
@@ -130,7 +130,7 @@ object LiveTuning {
         }
         val limit = BoosterGuard.limit.value.fps
         val fps = recentFps(times, ZLBridge.getFrameTimes(times))
-        val step = pilot.next(SystemClock.elapsedRealtime(), fps, if (limit > 0) limit else USUAL_FPS, inWorld())
+        val step = pilot.next(SystemClock.elapsedRealtime(), fps, if (limit > 0) limit else USUAL_FPS, inWorld(), !isProcessorBusy(ZLBridge.getRenderLoad()))
         val percent = if (step == 0) null else steppedResolution(RendererSettings.resolutionRatio.flow.value, step)
         if (percent != _percent.value) Logger.info(TAG, "Resolution: ${percent ?: "as chosen"} at $fps FPS")
         _percent.value = percent

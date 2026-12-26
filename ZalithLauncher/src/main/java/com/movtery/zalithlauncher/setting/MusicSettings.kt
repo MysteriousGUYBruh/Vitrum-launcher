@@ -21,11 +21,11 @@ package com.movtery.zalithlauncher.setting
 import androidx.annotation.StringRes
 import androidx.compose.ui.geometry.Offset
 import com.movtery.zalithlauncher.R
+import com.movtery.zalithlauncher.music.VideoTopic
 
 /** Where the songs on a list come from */
 enum class MusicSource(@StringRes val nameRes: Int, @StringRes val hintRes: Int) {
     AUDIUS(R.string.music_source_audius, R.string.music_audius_hint),
-    YOUTUBE(R.string.music_source_youtube, R.string.music_search_hint),
     RADIO(R.string.music_tab_radio, R.string.music_radio_hint),
     PHONE(R.string.music_tab_phone, R.string.music_phone_hint)
 }
@@ -51,20 +51,20 @@ object MusicSettings : SettingsRegistry() {
     /** What the game menu lists */
     val sourceInGame = enumSetting("musicGameSource", MusicSource.AUDIUS)
 
-    /** Package of the app that plays the songs from YouTube, empty for the window */
-    val musicApp = stringSetting("musicHandoverApp", "")
-
-    /** It was explained how the music app takes over */
-    val appHintShown = boolSetting("musicAppHintShown", false)
+    /** What the videos are about while nothing is searched for */
+    val videoTopic = enumSetting("videoTopic", VideoTopic.ALL)
 
     /** Place of the YouTube window above the game: share of the free space to the left and above it */
     val windowPlace = offsetSetting("musicWindowPlace", Offset(0f, 1f))
+
+    /** The window has the shape of a video instead of the smallest size */
+    val windowBig = boolSetting("videoWindowBig", true)
 
     /** Bar with the song above the game, for music that has no picture */
     val barInGame = boolSetting("musicBarInGame", true)
     val barPlace = offsetSetting("musicBarPlace", Offset(0.85f, 0f))
 
-    /** It was explained that songs from YouTube pause when leaving */
+    /** It was explained that videos pause when leaving */
     val leaveHintShown = boolSetting("musicLeaveHintShown", false)
 
     /** Key for the YouTube Data API entered by the user, preferred over the one of the build */

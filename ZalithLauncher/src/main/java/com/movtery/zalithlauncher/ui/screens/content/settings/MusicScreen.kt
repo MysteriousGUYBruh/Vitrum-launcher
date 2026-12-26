@@ -18,6 +18,7 @@
 
 package com.movtery.zalithlauncher.ui.screens.content.settings
 
+import androidx.annotation.DrawableRes
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
@@ -28,7 +29,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -69,7 +68,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -84,7 +82,6 @@ import androidx.media3.common.Player
 import coil3.compose.AsyncImage
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.music.AudiusApi
-import com.movtery.zalithlauncher.music.HiddenYouTube
 import com.movtery.zalithlauncher.music.MusicLibrary
 import com.movtery.zalithlauncher.music.MusicPlayer
 import com.movtery.zalithlauncher.music.MusicSearchViewModel
@@ -104,22 +101,14 @@ import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.ui.base.BaseScreen
 import com.movtery.zalithlauncher.ui.components.AnimatedDirection
 import com.movtery.zalithlauncher.ui.components.BackgroundCard
-import com.movtery.zalithlauncher.ui.components.FollowMusicApp
 import com.movtery.zalithlauncher.ui.components.IconTextButton
 import com.movtery.zalithlauncher.ui.components.MarqueeText
-import com.movtery.zalithlauncher.ui.components.MusicAppQuestion
 import com.movtery.zalithlauncher.ui.components.MusicSearchFailure
 import com.movtery.zalithlauncher.ui.components.MusicSearchField
-import com.movtery.zalithlauncher.ui.components.PauseYouTubeWhenLeaving
 import com.movtery.zalithlauncher.ui.components.SimpleAlertDialog
 import com.movtery.zalithlauncher.ui.components.TextRailItem
-import com.movtery.zalithlauncher.ui.components.YouTubeKeyDialog
-import com.movtery.zalithlauncher.ui.components.YouTubePlayerMinSize
-import com.movtery.zalithlauncher.ui.components.YouTubePlayerView
 import com.movtery.zalithlauncher.ui.components.animated
-import com.movtery.zalithlauncher.ui.components.musicAppName
 import com.movtery.zalithlauncher.ui.components.rememberAnimatedContext
-import com.movtery.zalithlauncher.ui.components.youTubeKeySummary
 import com.movtery.zalithlauncher.ui.screens.NestedNavKey
 import com.movtery.zalithlauncher.ui.screens.NormalNavKey
 import com.movtery.zalithlauncher.ui.screens.TitledNavKey
@@ -138,7 +127,6 @@ import kotlinx.coroutines.launch
 
 private enum class MusicTab(val textRes: Int) {
     AUDIUS(R.string.music_source_audius),
-    YOUTUBE(R.string.music_source_youtube),
     RADIO(R.string.music_tab_radio),
     PHONE(R.string.music_tab_phone),
     LIBRARY(R.string.music_tab_library),
@@ -155,7 +143,6 @@ fun MusicScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val songs = viewModel(key = "AudiusSearch") { MusicSearchViewModel(AudiusApi::load) }
-    val search = viewModel(key = "MusicSearch") { MusicSearchViewModel() }
     val radio = viewModel(key = "RadioSearch") { MusicSearchViewModel(RadioApi::load) }
     val phone = viewModel(key = "PhoneSearch") { MusicSearchViewModel(PhoneMusic::load) }
     val player by MusicPlayer.state.collectAsStateWithLifecycle()
@@ -165,8 +152,6 @@ fun MusicScreen(
     LaunchedEffect(Unit) {
         MusicLibrary.refresh()
     }
-    FollowMusicApp()
-    MusicAppQuestion()
 
     BaseScreen(
         Triple(key, mainScreenKey, false),
@@ -175,7 +160,6 @@ fun MusicScreen(
         MusicContent(
             isVisible = isVisible,
             songs = songs,
-            search = search,
             radio = radio,
             phone = phone,
             player = player,
@@ -196,7 +180,6 @@ fun MusicScreen(
 internal fun MusicContent(
     isVisible: Boolean,
     songs: MusicSearchViewModel,
-    search: MusicSearchViewModel,
     radio: MusicSearchViewModel,
     phone: MusicSearchViewModel,
     player: MusicState,
@@ -225,13 +208,18 @@ internal fun MusicContent(
                 .animated(listContext),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            MusicTabs(current = tab, onChange = {
-                tab = it
-                MusicSettings.page.save(it.name)
-            })
+            ListTabs(
+                tabs = MusicTab.entries,
+                current = tab,
+                onChange = {
+                    tab = it
+                    MusicSettings.page.save(it.name)
+                },
+                textRes = { it.textRes },
+                iconOf = { if (it == MusicTab.SETTINGS) R.drawable.ic_settings_filled else null }
+            )
             when (tab) {
                 MusicTab.AUDIUS -> SearchPage(songs, R.string.music_audius_hint, library, player, onPlay, onSave)
-                MusicTab.YOUTUBE -> SearchPage(search, R.string.music_search_hint, library, player, onPlay, onSave)
                 MusicTab.RADIO -> SearchPage(radio, R.string.music_radio_hint, library, player, onPlay, onSave)
                 MusicTab.PHONE -> PhonePage(phone, library, player, onPlay)
                 MusicTab.LIBRARY -> LibraryPage(library, player, onPlay, onImported)
@@ -251,10 +239,17 @@ internal fun MusicContent(
     }
 }
 
+/**
+ * Row of tabs above a list
+ * @param iconOf an icon in the place of the name, so that all of them fit
+ */
 @Composable
-private fun MusicTabs(
-    current: MusicTab,
-    onChange: (MusicTab) -> Unit
+internal fun <T> ListTabs(
+    tabs: List<T>,
+    current: T,
+    onChange: (T) -> Unit,
+    textRes: (T) -> Int,
+    iconOf: (T) -> Int?
 ) {
     val color = cardColor()
     Surface(
@@ -270,23 +265,23 @@ private fun MusicTabs(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            MusicTab.entries.forEach { tab ->
+            tabs.forEach { tab ->
+                val icon = iconOf(tab)
                 TextRailItem(
                     selected = tab == current,
                     onClick = { onChange(tab) },
                     shape = MaterialTheme.shapes.large,
                     selectedPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     icon = {
-                        //names alone, so that all of them fit
-                        if (tab == MusicTab.SETTINGS) Icon(
+                        if (icon != null) Icon(
                             modifier = Modifier.size(18.dp),
-                            painter = painterResource(R.drawable.ic_settings_filled),
-                            contentDescription = stringResource(tab.textRes)
+                            painter = painterResource(icon),
+                            contentDescription = stringResource(textRes(tab))
                         )
                     },
                     text = {
-                        if (tab != MusicTab.SETTINGS) Text(
-                            text = stringResource(tab.textRes),
+                        if (icon == null) Text(
+                            text = stringResource(textRes(tab)),
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
@@ -537,14 +532,6 @@ private fun PlayerSettings(openLink: (String) -> Unit) {
             suffix = "%",
             onValueChange = { MusicPlayer.setVolume(it) }
         )
-        val context = LocalContext.current
-        SettingsCard(
-            modifier = Modifier.fillMaxWidth(),
-            position = CardPosition.Middle,
-            title = stringResource(R.string.music_app_setting),
-            summary = musicAppName(),
-            onClick = { HiddenYouTube.change(context) }
-        )
         SwitchSettingsCard(
             modifier = Modifier.fillMaxWidth(),
             position = CardPosition.Middle,
@@ -561,38 +548,16 @@ private fun PlayerSettings(openLink: (String) -> Unit) {
         )
         SettingsCard(
             modifier = Modifier.fillMaxWidth(),
-            position = CardPosition.Middle,
+            position = CardPosition.Bottom,
             title = stringResource(R.string.music_source_audius),
             summary = stringResource(R.string.music_audius_summary),
             onClick = { openLink("https://audius.co") }
-        )
-        var showKeyDialog by remember { mutableStateOf(false) }
-        if (showKeyDialog) YouTubeKeyDialog(onDismissRequest = { showKeyDialog = false })
-        SettingsCard(
-            modifier = Modifier.fillMaxWidth(),
-            position = CardPosition.Middle,
-            title = stringResource(R.string.youtube_key_title),
-            summary = youTubeKeySummary(),
-            onClick = { showKeyDialog = true }
-        )
-        SettingsCard(
-            modifier = Modifier.fillMaxWidth(),
-            position = CardPosition.Middle,
-            title = stringResource(R.string.youtube_terms),
-            summary = stringResource(R.string.youtube_terms_summary),
-            onClick = { openLink("https://www.youtube.com/t/terms") }
-        )
-        SettingsCard(
-            modifier = Modifier.fillMaxWidth(),
-            position = CardPosition.Bottom,
-            title = stringResource(R.string.google_privacy),
-            onClick = { openLink("https://policies.google.com/privacy") }
         )
     }
 }
 
 @Composable
-private fun CenteredBox(content: @Composable () -> Unit) {
+internal fun CenteredBox(content: @Composable () -> Unit) {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
@@ -608,8 +573,6 @@ private fun TrackList(
     onPlay: (List<Track>, Int) -> Unit,
     action: (@Composable (Track) -> Unit)?
 ) {
-    //YouTube wants its previews to be at least 120 pixels wide
-    val cover = with(LocalDensity.current) { maxOf(42.dp, 120.toDp()) }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -636,7 +599,7 @@ private fun TrackList(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     TrackCover(
-                        modifier = Modifier.size(cover),
+                        modifier = Modifier.size(42.dp),
                         coverUri = track.coverUri,
                         iconSize = 20.dp
                     )
@@ -675,7 +638,8 @@ private fun TrackList(
 internal fun TrackCover(
     coverUri: String?,
     iconSize: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int = R.drawable.ic_music_note
 ) {
     Box(
         modifier = modifier
@@ -685,7 +649,7 @@ internal fun TrackCover(
     ) {
         Icon(
             modifier = Modifier.size(iconSize),
-            painter = painterResource(R.drawable.ic_music_note),
+            painter = painterResource(icon),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSecondaryContainer
         )
@@ -736,31 +700,6 @@ private fun NowPlaying(
                     style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center
                 )
-            }
-        } else if (track.youTubeId != null) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(all = 12.dp)
-            ) {
-                //the usual controls where they fit, the picture must not get any smaller
-                val roomy = maxHeight >= YouTubePlayerMinSize + 156.dp
-                val controls = if (roomy) 156.dp else 88.dp
-                val pictureHeight = (maxHeight - controls).coerceAtLeast(YouTubePlayerMinSize)
-                PauseYouTubeWhenLeaving()
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    YouTubePlayerView(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(pictureHeight)
-                    )
-                    if (roomy) {
-                        TrackTitle(player = player, track = track, openLink = openLink)
-                        PlayerControls(player = player, compact = true)
-                    } else {
-                        SlimPlayerControls(player = player)
-                    }
-                }
             }
         } else {
             Column(
@@ -819,34 +758,6 @@ private fun TrackTitle(
     }
 }
 
-/** Title and controls in two short rows, for where a picture takes up most of the room */
-@Composable
-private fun SlimPlayerControls(player: MusicState) {
-    val track = player.track ?: return
-    val button = Modifier.size(38.dp)
-    val active = MaterialTheme.colorScheme.primary
-    Column(modifier = Modifier.padding(top = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                MarqueeText(text = track.title, style = MaterialTheme.typography.titleSmall)
-                MarqueeText(
-                    modifier = Modifier.alpha(0.75f),
-                    text = if (player.failed) stringResource(R.string.music_playback_failed) else track.artist,
-                    style = MaterialTheme.typography.labelSmall
-                )
-            }
-            PreviousButton(button)
-            PlayButton(player, button)
-            NextButton(button)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ShuffleButton(player, button, active)
-            SeekBar(player = player, modifier = Modifier.weight(1f), timesInline = true)
-            RepeatButton(player, button, active)
-        }
-    }
-}
-
 /** Seek bar and buttons, also used by the in-game menu */
 @Composable
 fun PlayerControls(
@@ -864,14 +775,13 @@ fun PlayerControls(
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             val active = MaterialTheme.colorScheme.primary
-            val app = player.app
-            //one of the two alone would push the play button out of the middle
-            val modes = app == null || app.canShuffle || app.canRepeat
-            if (modes) ShuffleButton(player, button, active, enabled = app?.canShuffle != false)
+            //a video is watched, not put on repeat
+            val modes = player.track?.youTubeId == null
+            if (modes) ShuffleButton(player, button, active)
             PreviousButton(button)
             PlayButton(player, button)
             NextButton(button)
-            if (modes) RepeatButton(player, button, active, enabled = app?.canRepeat != false)
+            if (modes) RepeatButton(player, button, active)
         }
     }
 }
@@ -879,8 +789,7 @@ fun PlayerControls(
 @Composable
 private fun SeekBar(
     player: MusicState,
-    modifier: Modifier = Modifier,
-    timesInline: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     if (player.track?.isRadio == true) return RadioLine(player, modifier)
     var position by remember(player.track?.id) { mutableLongStateOf(MusicPlayer.positionMs) }
@@ -905,24 +814,12 @@ private fun SeekBar(
                 }
                 dragging = null
             },
-            enabled = player.durationMs > 0 && player.app?.canSeek != false,
+            enabled = player.durationMs > 0,
             isPlaying = player.playing
         )
     }
     val now = formatTrackTime(dragging?.let { (it * player.durationMs).toLong() } ?: position)
     val end = formatTrackTime(player.durationMs)
-    if (timesInline) {
-        Row(
-            modifier = modifier,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(text = now, style = MaterialTheme.typography.labelSmall)
-            slider(Modifier.weight(1f))
-            Text(text = end, style = MaterialTheme.typography.labelSmall)
-        }
-        return
-    }
     Column(modifier = modifier) {
         slider(Modifier.fillMaxWidth())
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -966,9 +863,9 @@ private fun RadioLine(
 }
 
 @Composable
-private fun ShuffleButton(player: MusicState, modifier: Modifier, active: Color, enabled: Boolean = true) {
+private fun ShuffleButton(player: MusicState, modifier: Modifier, active: Color) {
     val context = LocalContext.current
-    IconButton(modifier = modifier, enabled = enabled, onClick = { MusicPlayer.setShuffle(context, !player.shuffle) }) {
+    IconButton(modifier = modifier, onClick = { MusicPlayer.setShuffle(context, !player.shuffle) }) {
         Icon(
             painter = painterResource(R.drawable.ic_shuffle),
             contentDescription = stringResource(R.string.music_shuffle),
@@ -1019,9 +916,9 @@ internal fun NextButton(modifier: Modifier) {
 }
 
 @Composable
-private fun RepeatButton(player: MusicState, modifier: Modifier, active: Color, enabled: Boolean = true) {
+private fun RepeatButton(player: MusicState, modifier: Modifier, active: Color) {
     val context = LocalContext.current
-    IconButton(modifier = modifier, enabled = enabled, onClick = { MusicPlayer.nextRepeatMode(context) }) {
+    IconButton(modifier = modifier, onClick = { MusicPlayer.nextRepeatMode(context) }) {
         Icon(
             painter = painterResource(
                 if (player.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat

@@ -55,3 +55,31 @@ fun readFrameStats(): FrameStats? = runCatching {
     val times = IntArray(1024)
     frameStats(times, ZLBridge.getFrameTimes(times))
 }.getOrNull()
+
+/** A thread that is this busy has no time left to wait for anybody */
+private const val BUSY_PERCENT = 80
+
+enum class Bottleneck {
+    /** As many frames as are allowed, or as the player can see */
+    NONE,
+
+    /** The thread that draws cannot keep up: chunks, entities and draw calls */
+    PROCESSOR,
+
+    /** That thread waits, so the pixels take the time */
+    GRAPHICS
+}
+
+/**
+ * What a frame waits for
+ * @param load percent of the frame that the drawing thread computes itself, negative if unknown
+ */
+internal fun bottleneck(load: Int, average: Int, target: Int): Bottleneck? = when {
+    load < 0 || average <= 0 -> null
+    average >= target * 0.93f -> Bottleneck.NONE
+    load >= BUSY_PERCENT -> Bottleneck.PROCESSOR
+    else -> Bottleneck.GRAPHICS
+}
+
+/** Fewer pixels would not bring a single frame */
+internal fun isProcessorBusy(load: Int): Boolean = load >= BUSY_PERCENT

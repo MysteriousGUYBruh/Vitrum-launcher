@@ -202,6 +202,7 @@ fun GameMenuSubscreen(
             val tabs = listOf(
                 MenuTab(R.drawable.ic_sports_esports_filled, stringResource(R.string.settings_tab_game)),
                 MenuTab(R.drawable.ic_music_note, stringResource(R.string.settings_tab_music)),
+                MenuTab(R.drawable.ic_movie_filled, stringResource(R.string.settings_tab_videos)),
                 MenuTab(R.drawable.ic_speed, stringResource(R.string.settings_tab_booster))
             )
             val pagerState = rememberPagerState(initialPage = gameMenuTabIndex, pageCount = { tabs.size })
@@ -240,7 +241,8 @@ fun GameMenuSubscreen(
                         onShowToast = onShowToast
                     )
                     1 -> GameMusicPage(modifier = Modifier.onFocusChanged { typing = it.hasFocus })
-                    2 -> GameBoosterPage(
+                    2 -> GameVideoPage(modifier = Modifier.onFocusChanged { typing = it.hasFocus })
+                    3 -> GameBoosterPage(
                         fps = fps,
                         version = version,
                         closeScreen = closeScreen,

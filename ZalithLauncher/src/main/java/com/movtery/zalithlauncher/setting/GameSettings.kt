@@ -65,6 +65,12 @@ object GameSettings : SettingsRegistry() {
      */
     val performanceProfile = enumSetting("performanceProfile", PerformanceProfile.BALANCED)
 
+    /** Everything for speed, on top of whatever else is set, see [com.movtery.zalithlauncher.game.booster.TurboMode] */
+    val turboMode = boolSetting("turboMode", false)
+
+    /** Starts with turbo mode in a row that ended before the game drew anything */
+    val turboFailedStarts = intSetting("turboFailedStarts", 0, 0..9)
+
     /**
      * The player's own values while a booster mode is active, see [com.movtery.zalithlauncher.game.booster.BoosterMode]
      */

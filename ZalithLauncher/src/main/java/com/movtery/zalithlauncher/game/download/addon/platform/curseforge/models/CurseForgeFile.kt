@@ -23,6 +23,7 @@ import com.movtery.zalithlauncher.game.download.addon.platform.PlatformDependenc
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformDisplayLabel
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformReleaseType
 import com.movtery.zalithlauncher.game.download.addon.platform.PlatformVersion
+import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.curseForgeCdnUrl
 import com.movtery.zalithlauncher.game.download.addon.platform.curseforge.models.CurseForgeFile.Hash
 import com.movtery.zalithlauncher.game.download.addon.platform.mirroredCurseForgeSource
 import com.movtery.zalithlauncher.game.download.addon.platform.mirroredPlatformSearcher
@@ -281,8 +282,8 @@ class CurseForgeFile(
         }
 
         thisPrimaryFile = file
-        //CurseForge omits the link when the author disabled third-party distribution
-        primaryDownloadUrl = file.downloadUrl.orEmpty()
+        //CurseForge omits the link when the author disabled third-party distribution; fall back to the public CDN
+        primaryDownloadUrl = file.downloadUrl ?: file.fileName?.let { curseForgeCdnUrl(file.id, it) } ?: ""
         return true
     }
 

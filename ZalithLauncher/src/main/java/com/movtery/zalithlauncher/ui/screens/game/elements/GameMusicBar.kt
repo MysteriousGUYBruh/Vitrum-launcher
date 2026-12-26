@@ -80,7 +80,7 @@ fun GameMusicBar(
         //started in the launcher, before the game
         if (wanted && isMusicServiceRunning(context)) MusicPlayer.connect(context)
     }
-    val track = player.track?.takeIf { it.youTubeId == null && player.app == null }
+    val track = player.track?.takeIf { it.youTubeId == null }
     val active = player.playing || player.loading
     LaunchedEffect(active, menuOpen, track == null) {
         if (active || menuOpen || track == null) return@LaunchedEffect

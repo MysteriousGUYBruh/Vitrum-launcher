@@ -39,6 +39,7 @@ import com.movtery.zalithlauncher.game.account.Account
 import com.movtery.zalithlauncher.game.account.AccountType
 import com.movtery.zalithlauncher.game.account.offline.OfflineYggdrasilServer
 import com.movtery.zalithlauncher.game.addons.modloader.ModLoader
+import com.movtery.zalithlauncher.game.booster.TurboMode
 import com.movtery.zalithlauncher.game.multirt.Runtime
 import com.movtery.zalithlauncher.game.multirt.RuntimesManager
 import com.movtery.zalithlauncher.game.plugin.Plugin
@@ -195,12 +196,14 @@ class GameLauncher(
     }
 
     override fun performanceArgs(current: List<String>): List<String> = buildJvmPreset(
-        profile = GameSettings.performanceProfile.getValue(),
+        profile = TurboMode.profile(),
         javaVersion = runtime.javaVersion,
         is64Bit = Architecture.is64BitsDevice,
         heapMb = current.heapSizeMb(),
         bigCores = countBigCores(),
-        current = current
+        current = current,
+        turbo = TurboMode.isOn,
+        cleansAlongside = TurboMode.mayCleanAlongside()
     )
 
     override fun chdir(): String {
@@ -229,10 +232,10 @@ class GameLauncher(
         if (Renderers.isCurrentRendererValid()) {
             setRendererEnv(envMap, version, configuredRenderer)
         }
-        if (GameSettings.performanceProfile.getValue() == PerformanceProfile.PERFORMANCE) {
+        if (TurboMode.profile() == PerformanceProfile.PERFORMANCE) {
             val refreshRate = activity.window?.decorView?.display?.supportedModes
                 ?.maxOfOrNull { it.refreshRate }?.takeIf { it >= 30f } ?: 60f
-            envMap["PERF_HINT_TARGET_NS"] = (1_000_000_000.0 / refreshRate).toLong().toString()
+            envMap["PERF_HINT_TARGET_NS"] = TurboMode.frameTarget(refreshRate).toString()
         }
         envMap["ZALITH_VERSION_CODE"] = BuildConfig.VERSION_CODE.toString()
 
@@ -365,7 +368,7 @@ class GameLauncher(
         appendInfo("Game Path: ${version.getGameDir().absolutePath} (Isolation: ${version.isIsolation()})")
         appendInfo("Custom Java arguments: $javaArguments")
         appendInfo("Java Runtime: $javaRuntime")
-        appendInfo("Performance profile: ${GameSettings.performanceProfile.getValue().name}")
+        appendInfo("Performance profile: ${TurboMode.profile().name}${if (TurboMode.isOn) " (Turbo)" else ""}")
         appendInfo("Account: ${usingAccount.username} (${usingAccount.accountType})")
     }
 

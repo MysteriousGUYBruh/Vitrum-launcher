@@ -1,18 +1,23 @@
 package com.movtery.zalithlauncher.music
 
 import android.app.Application
+import android.view.ContextThemeWrapper
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
-import androidx.media3.common.Player
+import androidx.activity.ComponentActivity
 import com.movtery.zalithlauncher.setting.MusicSettings
 import com.movtery.zalithlauncher.ui.ShadowMMKV
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -39,8 +44,6 @@ class YouTubePlayerTest {
 
     @Before
     fun setUp() {
-        MusicSettings.shuffle.save(false)
-        MusicSettings.repeatMode.save(Player.REPEAT_MODE_OFF)
         MusicSettings.volume.save(60)
         MusicPlayer.play(context, listOf(file) + songs, 2)
         view = YouTubePlayer.createView(context)!!
@@ -53,7 +56,7 @@ class YouTubePlayerTest {
     }
 
     @Test
-    fun playsTheChosenSongAndThenTheRest() {
+    fun playsWhatWasChosenAndNothingElse() {
         assertEquals("Song b", state.track?.title)
         assertTrue(state.loading)
         assertEquals("https://release.vitrum.launcher", shadowOf(view).lastLoadDataWithBaseURL.baseUrl.removeSuffix(".debug"))
@@ -65,23 +68,63 @@ class YouTubePlayerTest {
         assertEquals(12_500L, MusicPlayer.positionMs)
         assertEquals(99_500L, state.durationMs)
         state(0)
+        assertEquals("the next one waits for a tap", "Song b", state.track?.title)
+        assertFalse(state.playing)
+        MusicPlayer.next(context)
         assertEquals("Song c", state.track?.title)
         assertEquals("player.loadVideoById({videoId:'ccccccccccc',startSeconds:0.0})", lastCall)
-        MusicPlayer.next(context)
-        state(1)
-        state(0)
-        assertEquals("the end of the list", "Song d", state.track?.title)
-        assertFalse(state.playing)
     }
 
     @Test
-    fun repeatsOneSong() {
-        MusicSettings.repeatMode.save(Player.REPEAT_MODE_ONE)
+    fun ownControlsOnlyWhereTheyAreWanted() {
+        fun page(view: WebView) = shadowOf(view).lastLoadDataWithBaseURL.data
+        assertTrue("controls: 0, fs: 0" in page(view))
+        assertNull(view.webChromeClient)
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        YouTubePlayer.releaseView(view)
+        view = YouTubePlayer.createView(ContextThemeWrapper(activity, 0), controls = true)!!
+        assertTrue("controls: 1, fs: 1" in page(view))
+
+        val decor = activity.window.decorView as ViewGroup
+        val before = decor.childCount
+        var hidden = 0
+        val picture = View(activity)
+        val whole = checkNotNull(view.webChromeClient)
+        whole.onShowCustomView(picture) { hidden++ }
+        assertSame(decor, picture.parent)
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertEquals("back only leaves the whole screen", before, decor.childCount)
+        assertEquals(1, hidden)
+        assertFalse(activity.isFinishing)
+        whole.onHideCustomView()
+        assertEquals("told once", 1, hidden)
+
+        whole.onShowCustomView(picture) { hidden++ }
+        YouTubePlayer.releaseView(view)
+        assertNull("nothing stays on top of the launcher", picture.parent)
+        controller.pause().stop().destroy()
+        view = YouTubePlayer.createView(context)!!
+    }
+
+    @Test
+    fun comesBackToTheVideoWithoutStartingIt() {
         tell("""{"type":"ready"}""")
         state(1)
-        state(0)
+        tell("""{"type":"time","position":40.0,"duration":100.0}""")
+        YouTubePlayer.leavePage()
+        assertNull("music has its buttons back", state.track)
+        YouTubePlayer.releaseView(view)
+        YouTubePlayer.comeBack()
         assertEquals("Song b", state.track?.title)
-        assertEquals("player.loadVideoById({videoId:'bbbbbbbbbbb',startSeconds:0.0})", lastCall)
+        assertFalse(state.loading)
+        view = YouTubePlayer.createView(context)!!
+        tell("""{"type":"ready"}""")
+        assertEquals("player.cueVideoById({videoId:'bbbbbbbbbbb',startSeconds:40.0})", lastCall)
+        YouTubePlayer.leavePage()
+        YouTubePlayer.play(songs, 0)
+        YouTubePlayer.comeBack()
+        assertEquals("not over another one", "Song a", state.track?.title)
     }
 
     @Test
@@ -103,14 +146,10 @@ class YouTubePlayerTest {
     }
 
     @Test
-    fun skipsSongsThatMayNotBePlayedHere() {
+    fun saysWhenAVideoMayNotBeShownHere() {
         tell("""{"type":"ready"}""")
         tell("""{"type":"error","code":150}""")
-        assertEquals("Song c", state.track?.title)
-        assertFalse(state.failed)
-        tell("""{"type":"error","code":150}""")
-        tell("""{"type":"error","code":150}""")
-        assertEquals("Song d", state.track?.title)
+        assertEquals("Song b", state.track?.title)
         assertTrue(state.failed)
         assertFalse(state.loading)
     }

@@ -37,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.media3.common.Player
 import com.movtery.zalithlauncher.BuildConfig
 import com.movtery.zalithlauncher.path.GLOBAL_JSON
 import com.movtery.zalithlauncher.setting.MusicSettings
@@ -49,10 +48,7 @@ private const val TAG = "YouTubePlayer"
 /** The player wants to know which app shows it, in the form of an address */
 private const val ORIGIN = "https://${BuildConfig.APPLICATION_ID}"
 
-/** Songs in a row that may be skipped because they cannot be played here */
-private const val MAX_SKIPS = 5
-
-/** Going back restarts a song that has played for longer than this */
+/** Going back restarts a video that has played for longer than this */
 private const val RESTART_AFTER_SECONDS = 3.0
 
 fun isWebViewAvailable(): Boolean = runCatching { WebView.getCurrentWebViewPackage() != null }.getOrDefault(false)
@@ -79,8 +75,8 @@ internal class PlayerMessage(
 )
 
 /**
- * YouTube's embedded player, remote-controlled by the launcher's own buttons:
- * https://developers.google.com/youtube/iframe_api_reference
+ * YouTube's embedded player, for watching videos: https://developers.google.com/youtube/iframe_api_reference
+ * In the launcher it brings its own controls, above a game there are small buttons next to it.
  *
  * Unlike [MusicService] it plays only while its picture is on the screen, which is what YouTube asks for.
  * For the main thread only. Launcher and game have one each.
@@ -92,9 +88,11 @@ object YouTubePlayer {
     private var ready = false
     private var playWhenReady = false
     private var position = 0.0
-    private var skips = 0
     private var state = MusicState()
     private var pausedByLeaving = false
+
+    /** What was on when the page with the videos was closed, and where */
+    private var left: Pair<Track, Double>? = null
 
     /** Changes when a new view is needed because the system stopped the old one */
     var generation by mutableIntStateOf(0)
@@ -108,18 +106,17 @@ object YouTubePlayer {
     val positionMs: Long get() = (position * 1000).toLong()
 
     internal fun play(tracks: List<Track>, index: Int, fromMs: Long = 0L) {
-        queue.set(tracks, index, MusicSettings.shuffle.getValue())
-        skips = 0
+        queue.set(tracks, index, shuffle = false)
         start(from = fromMs / 1000.0)
     }
 
-    /** Begins with the current song of the queue */
-    private fun start(from: Double = 0.0) {
+    /** Begins with the current video of the queue */
+    private fun start(from: Double = 0.0, play: Boolean = true) {
         val track = queue.current ?: return
         position = from
-        playWhenReady = true
+        playWhenReady = play
         pausedByLeaving = false
-        publish(MusicState(track = track, loading = true, durationMs = track.durationMs))
+        publish(MusicState(track = track, loading = play, durationMs = track.durationMs))
         if (view == null) {
             isGone = false
             generation++
@@ -132,11 +129,8 @@ object YouTubePlayer {
     }
 
     private fun publish(state: MusicState) {
-        this.state = state.copy(
-            shuffle = MusicSettings.shuffle.getValue(),
-            repeatMode = MusicSettings.repeatMode.getValue()
-        )
-        MusicPlayer.onYouTubeState(this.state)
+        this.state = state
+        MusicPlayer.onYouTubeState(state)
     }
 
     private fun run(call: String) {
@@ -146,11 +140,8 @@ object YouTubePlayer {
     internal fun toggle() {
         when {
             state.playing || state.loading -> pause()
-            view == null || state.failed -> {
-                skips = 0
-                //the view is let go while a song is paused for long
-                start(from = position)
-            }
+            //the view is let go while a video is paused for long
+            view == null || state.failed -> start(from = position)
             else -> {
                 playWhenReady = true
                 if (ready) run("playVideo()")
@@ -168,7 +159,7 @@ object YouTubePlayer {
     }
 
     /**
-     * The picture is not on the screen any more, so the music has to stop as well
+     * The picture is not on the screen any more, so the sound has to stop as well
      * @return whether there was any
      */
     internal fun onLeave(): Boolean {
@@ -184,12 +175,10 @@ object YouTubePlayer {
     }
 
     internal fun next() {
-        skips = 0
         if (queue.next(wrap = true) != null) start()
     }
 
     internal fun previous() {
-        skips = 0
         if (position <= RESTART_AFTER_SECONDS) queue.previous() ?: return
         start()
     }
@@ -203,22 +192,23 @@ object YouTubePlayer {
         if (ready) run("setVolume(${volume.coerceIn(0, 100)})")
     }
 
-    /** Shuffle or repeat were changed in the settings */
-    internal fun onModeChange() {
-        queue.setShuffle(MusicSettings.shuffle.getValue())
-        publish(state)
-    }
-
     internal fun remove(trackId: String) {
         if (!queue.remove(trackId)) return
         if (isActive) start() else close()
     }
 
-    /** Ends the playback like [close], but tells how to go on with it later */
-    internal fun putAway(): HiddenSong? {
-        val song = HiddenSong(queue.tracks, queue.index, positionMs).takeIf { isActive }
+    /** Ends the playback like [close], but [comeBack] shows the video again where it was */
+    internal fun leavePage() {
+        left = queue.current?.let { it to position }
         close()
-        return song
+    }
+
+    internal fun comeBack() {
+        val (track, position) = left ?: return
+        left = null
+        if (isActive) return
+        queue.set(listOf(track), 0, shuffle = false)
+        start(from = position, play = false)
     }
 
     /** Ends the playback for good, the picture disappears */
@@ -232,12 +222,13 @@ object YouTubePlayer {
     }
 
     /**
+     * @param controls YouTube's own controls, with the button for the whole screen
      * @return null if there is no web view to be had right now, for example while the system updates it
      * or as long as a game that has just been closed still holds its files
      */
-    internal fun createView(context: Context): WebView? = runCatching {
+    internal fun createView(context: Context, controls: Boolean = false): WebView? = runCatching {
         chooseWebDataDirectory()
-        newView(context)
+        newView(context, controls)
     }.onFailure {
         Logger.warning(TAG, "Failed to open the player", it)
         view = null
@@ -253,7 +244,7 @@ object YouTubePlayer {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun newView(context: Context): WebView {
+    private fun newView(context: Context, controls: Boolean): WebView {
         return WebView(context).apply {
             //with the default of a new view, wrap content, a page is told that it has no height at all
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -270,8 +261,10 @@ object YouTubePlayer {
             isFocusable = false
             isFocusableInTouchMode = false
             webViewClient = Client
+            //only offers the button if there is something that shows the video on the whole screen
+            if (controls) context.findActivity()?.let { webChromeClient = FullScreenVideo(it) }
             addJavascriptInterface(Bridge(this), "Vitrum")
-            loadDataWithBaseURL(ORIGIN, playerPage(ORIGIN), "text/html", "utf-8", null)
+            loadDataWithBaseURL(ORIGIN, playerPage(ORIGIN, controls), "text/html", "utf-8", null)
             view = this
             ready = false
         }
@@ -284,6 +277,7 @@ object YouTubePlayer {
             playWhenReady = false
             if (state.playing || state.loading) publish(state.copy(playing = false, loading = false))
         }
+        (released.webChromeClient as? FullScreenVideo)?.close()
         released.stopLoading()
         released.destroy()
     }
@@ -315,7 +309,6 @@ object YouTubePlayer {
         when (value) {
             0 -> onEnded()
             1 -> {
-                skips = 0
                 playWhenReady = true
                 publish(state.copy(playing = true, loading = false, failed = false))
             }
@@ -325,9 +318,8 @@ object YouTubePlayer {
         }
     }
 
+    /** Nothing starts by itself that nobody asked for */
     private fun onEnded() {
-        if (MusicSettings.repeatMode.getValue() == Player.REPEAT_MODE_ONE) return start()
-        if (queue.next(wrap = MusicSettings.repeatMode.getValue() == Player.REPEAT_MODE_ALL) != null) return start()
         position = 0.0
         playWhenReady = false
         publish(state.copy(playing = false, loading = false))
@@ -335,9 +327,7 @@ object YouTubePlayer {
 
     private fun onPlayerError(code: Int) {
         Logger.warning(TAG, "${queue.current?.id} cannot be played: error $code")
-        if (++skips <= MAX_SKIPS && skips < queue.size && queue.next(wrap = false) != null) return start()
-        playWhenReady = false
-        publish(state.copy(playing = false, loading = false, failed = true))
+        fail()
     }
 
     @Keep
@@ -374,7 +364,7 @@ object YouTubePlayer {
     }
 }
 
-internal fun playerPage(origin: String): String = """
+internal fun playerPage(origin: String, controls: Boolean): String = """
 <!doctype html>
 <html>
 <head>
@@ -396,7 +386,7 @@ function onYouTubeIframeAPIReady() {
   player = new YT.Player('player', {
     width: '100%',
     height: '100%',
-    playerVars: {playsinline: 1, controls: 0, fs: 0, disablekb: 1, rel: 0, origin: '$origin'},
+    playerVars: {playsinline: 1, controls: ${if (controls) 1 else 0}, fs: ${if (controls) 1 else 0}, disablekb: 1, rel: 0, origin: '$origin'},
     events: {
       onReady: function () { post({type: 'ready'}); setInterval(tell, 500); },
       onStateChange: function (event) { tell(); post({type: 'state', state: event.data}); },

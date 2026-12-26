@@ -147,15 +147,6 @@
             android:process=":game"
             android:launchMode="standard"
             android:screenOrientation="sensorLandscape" />
-        <activity
-            android:name=".ui.activities.SongHandoverActivity"
-            android:exported="false"
-            android:process=":game"
-            android:theme="@android:style/Theme.NoDisplay" />
-        <activity
-            android:name=".ui.activities.LauncherSongHandoverActivity"
-            android:exported="false"
-            android:theme="@android:style/Theme.NoDisplay" />
         <activity android:name=".ui.activities.ErrorActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation"
             android:screenOrientation="sensorLandscape" />

@@ -111,6 +111,22 @@ fun BoosterScreen(
             }
 
             AnimatedItem { ctx ->
+                TurboCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animated(ctx)
+                )
+            }
+
+            AnimatedItem { ctx ->
+                PerformanceModsCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animated(ctx)
+                )
+            }
+
+            AnimatedItem { ctx ->
                 SettingsCardColumn(
                     modifier = Modifier
                         .fillMaxWidth()

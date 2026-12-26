@@ -32,7 +32,7 @@ private const val YOUTUBE_PREFIX = "youtube:"
 internal const val RADIO_PREFIX = "radio:"
 internal const val AUDIUS_PREFIX = "audius:"
 
-/** A song from the library, Audius or YouTube, or a radio station */
+/** A song from the library or Audius, a radio station, or a video on YouTube */
 data class Track(
     /** The file name in the library, or the id of a video or station, see [youTubeId] and [stationId] */
     val id: String,
@@ -105,12 +105,12 @@ fun youTubeTrack(
 ) = Track(
     id = YOUTUBE_PREFIX + videoId,
     title = title,
-    //channels that YouTube itself fills with the songs of an artist
+    //channels that YouTube itself fills for an artist
     artist = channel.removeSuffix(" - Topic"),
     durationMs = durationMs,
     uri = "https://www.youtube.com/watch?v=$videoId",
     coverUri = coverUri,
-    pageUrl = "https://music.youtube.com/watch?v=$videoId"
+    pageUrl = "https://www.youtube.com/watch?v=$videoId"
 )
 
 /** 83000 -> 1:23 */

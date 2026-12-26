@@ -20,9 +20,12 @@ package com.movtery.zalithlauncher.ui.components
 
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -49,8 +52,10 @@ import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.music.MusicSearchViewModel
 import com.movtery.zalithlauncher.music.SearchState
 import com.movtery.zalithlauncher.music.URL_YOUTUBE_KEY
+import com.movtery.zalithlauncher.music.VideoTopic
 import com.movtery.zalithlauncher.music.YouTubeApi
 import com.movtery.zalithlauncher.setting.MusicSettings
+import com.movtery.zalithlauncher.ui.screens.game.elements.LimitChip
 import com.movtery.zalithlauncher.utils.network.ApiKeyCheck
 import com.movtery.zalithlauncher.utils.network.cleanApiKey
 
@@ -58,7 +63,7 @@ import com.movtery.zalithlauncher.utils.network.cleanApiKey
 fun MusicSearchField(
     search: MusicSearchViewModel,
     modifier: Modifier = Modifier,
-    @StringRes hint: Int = R.string.music_search_hint
+    @StringRes hint: Int = R.string.video_search_hint
 ) {
     val focusManager = LocalFocusManager.current
     val submit = {
@@ -83,6 +88,32 @@ fun MusicSearchField(
         keyboardActions = KeyboardActions(onSearch = { submit() }),
         shape = MaterialTheme.shapes.large
     )
+}
+
+/** What the videos are about while nothing is searched for */
+@Composable
+fun VideoTopicChips(
+    search: MusicSearchViewModel,
+    modifier: Modifier = Modifier
+) {
+    val topic = MusicSettings.videoTopic.state
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        VideoTopic.entries.forEach {
+            LimitChip(
+                text = stringResource(it.nameRes),
+                selected = it == topic && search.query.isBlank(),
+                onClick = {
+                    MusicSettings.videoTopic.save(it)
+                    search.query = ""
+                    search.search()
+                },
+                sidePadding = 12.dp
+            )
+        }
+    }
 }
 
 /** In place of the results: what went wrong and what can be done about it */

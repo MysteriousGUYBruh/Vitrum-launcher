@@ -44,7 +44,9 @@ class DownloadTask(
      * 是否本身是可以被下载的，如果不可下载，则只允许以目标文件已存在的形式满足，
      * 若强行下载会以 404 失败
      */
-    val isDownloadable: Boolean = true
+    val isDownloadable: Boolean = true,
+    /** Files that have not changed since the last check are not read again */
+    private val trustVerified: Boolean = false
 ) {
     init {
         require(urls.isNotEmpty()) { "DownloadTask requires at least one url" }
@@ -75,13 +77,19 @@ class DownloadTask(
         if (sha1.isNullOrBlank()) {
             //排除目标无法被下载的情况，比如Forge的client
             if (!isDownloadable) return true
-            return archiveOrPlainValid(file)
+            return known(file, VerifiedFiles.OPENED) || archiveOrPlainValid(file).also { if (it) VerifiedFiles.remember(file, VerifiedFiles.OPENED) }
         }
 
-        if (compareSHA1(file, sha1)) return true
+        if (known(file, sha1)) return true
+        if (compareSHA1(file, sha1)) {
+            VerifiedFiles.remember(file, sha1)
+            return true
+        }
         FileUtils.deleteQuietly(file)
         return false
     }
+
+    private fun known(file: File, hash: String) = trustVerified && VerifiedFiles.isKnown(file, hash)
 
     private fun archiveOrPlainValid(file: File): Boolean = when (file.extension.lowercase()) {
         "zip", "jar" -> checkZip(file)

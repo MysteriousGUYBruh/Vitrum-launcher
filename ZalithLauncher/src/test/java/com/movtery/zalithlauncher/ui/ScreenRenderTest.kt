@@ -66,10 +66,8 @@ import com.movtery.zalithlauncher.game.version.installed.VersionsManager
 import com.movtery.zalithlauncher.game.version.saves.WorldBackup
 import com.movtery.zalithlauncher.game.versioninfo.MinecraftVersion
 import com.movtery.zalithlauncher.music.AUDIUS_PREFIX
-import com.movtery.zalithlauncher.music.MusicApp
 import com.movtery.zalithlauncher.music.MusicSearchViewModel
 import com.movtery.zalithlauncher.music.MusicState
-import com.movtery.zalithlauncher.music.PlayingApp
 import com.movtery.zalithlauncher.music.RADIO_PREFIX
 import com.movtery.zalithlauncher.music.Track
 import com.movtery.zalithlauncher.music.YouTubeException
@@ -86,7 +84,6 @@ import com.movtery.zalithlauncher.ui.activities.CrashType
 import com.movtery.zalithlauncher.ui.components.DialogSurface
 import com.movtery.zalithlauncher.ui.components.DropdownMenu
 import com.movtery.zalithlauncher.ui.components.MenuState
-import com.movtery.zalithlauncher.ui.components.MusicAppDialog
 import com.movtery.zalithlauncher.ui.components.SimpleAlertDialog
 import com.movtery.zalithlauncher.ui.screens.NormalNavKey
 import com.movtery.zalithlauncher.ui.screens.content.download.addon.elements.AddDownloadsDialog
@@ -103,11 +100,13 @@ import com.movtery.zalithlauncher.ui.screens.content.elements.ModCheckDialog
 import com.movtery.zalithlauncher.ui.screens.content.elements.OtherServerLoginDialog
 import com.movtery.zalithlauncher.ui.screens.content.home.banner.BannerCardManager
 import com.movtery.zalithlauncher.ui.screens.content.settings.MusicContent
+import com.movtery.zalithlauncher.ui.screens.content.settings.VideoContent
 import com.movtery.zalithlauncher.ui.screens.content.versions.elements.WorldBackupsDialog
 import com.movtery.zalithlauncher.ui.screens.game.elements.DraggableGameBall
 import com.movtery.zalithlauncher.ui.screens.game.elements.GameMenuSubscreen
 import com.movtery.zalithlauncher.ui.screens.game.elements.GameMusicBar
 import com.movtery.zalithlauncher.ui.screens.game.elements.GameMusicContent
+import com.movtery.zalithlauncher.ui.screens.game.elements.GameVideoContent
 import com.movtery.zalithlauncher.ui.screens.game.elements.SpeedTestCard
 import com.movtery.zalithlauncher.ui.screens.game.elements.YouTubePlayerWindow
 import com.movtery.zalithlauncher.ui.screens.main.CrashFix
@@ -560,7 +559,7 @@ abstract class MusicRender : ScreenRender() {
     ).mapIndexed { index, (title, artist) -> youTubeTrack("video000000$index".takeLast(11), title, artist, 120_000L + index * 17_000L, null) }
     protected val stations = listOf("Example FM" to "pop, hits", "Night Radio" to "jazz", "Village Radio" to "", "Rock 101" to "rock, metal, 80s")
         .mapIndexed { index, (name, tags) -> Track("radio:$index", name, tags, 0L, "https://example.org/$index") }
-    protected open val load: suspend (String) -> List<Track> = { videos }
+    protected open val load: suspend (String) -> List<Track> = { songs }
     protected open val page = "AUDIUS"
 
     protected val songs = listOf(
@@ -577,7 +576,7 @@ abstract class MusicRender : ScreenRender() {
         MusicSettings.page.save(page)
         val radio = remember { MusicSearchViewModel { stations } }
         val phone = remember { MusicSearchViewModel { songs } }
-        MusicContent(true, search, search, radio, phone, player, library, { _, _ -> }, {}, {}, {})
+        MusicContent(true, search, radio, phone, player, library, { _, _ -> }, {}, {}, {})
     }
 
     protected fun music(name: String, dark: Boolean, style: UiStyle, library: List<Track>, player: MusicState, tapAt: Pair<Float, Float>? = null) {
@@ -598,13 +597,6 @@ abstract class MusicRender : ScreenRender() {
 class MusicSearchRenderTest : MusicRender() {
     @Test fun render() = music("music_search", true, UiStyle.GLASS, emptyList(), MusicState())
 }
-class MusicMainAppRenderTest : MusicRender() {
-    @Test fun render() {
-        com.movtery.zalithlauncher.setting.MusicSettings.page.save("SETTINGS")
-        val track = Track("app", "Redstone Lullaby", "Another Artist", 137_000L, "")
-        music("music_main_app", true, UiStyle.GLASS, emptyList(), MusicState(track = track, durationMs = 137_000L, app = PlayingApp("some.player", "Some Player")))
-    }
-}
 class MusicRadioRenderTest : MusicRender() {
     override val page = "RADIO"
     @Test fun render() = music("music_radio", true, UiStyle.GLASS, stations.take(1), MusicState(track = stations[0].copy(title = "Somebody - Some Song", artist = "Example FM")))
@@ -624,22 +616,49 @@ class MusicPhoneAccessRenderTest : MusicRender() {
     override val page = "PHONE"
     @Config(qualifiers = "in-w800dp-h360dp-land-420dpi") @Test fun render() = music("music_phone_access", false, UiStyle.PRISM, emptyList(), MusicState())
 }
-class MusicNoKeyRenderTest : MusicRender() {
-    override val load: suspend (String) -> List<Track> = { throw YouTubeException(YouTubeException.Reason.NO_KEY, "") }
-    @Test fun render() = music("music_no_key", false, UiStyle.GLASS, emptyList(), MusicState())
+abstract class VideoRender : MusicRender() {
+    protected fun videos(name: String, dark: Boolean, style: UiStyle, player: MusicState, saved: List<Track> = videos.take(2), page: Int = 0) {
+        org.robolectric.shadows.ShadowWebView.setCurrentWebViewPackage(android.content.pm.PackageInfo())
+        prepare(dark, GlassMode.FULL)
+        LauncherSettings.uiStyle.save(style)
+        val background = BackgroundViewModel()
+        render(name) {
+            ZalithLauncherTheme(backgroundViewModel = background) {
+                Box(Modifier.fillMaxSize()) {
+                    SyncGlassWallpaper(background)
+                    Background(background, Modifier.fillMaxSize())
+                    //the bar on top and the rails on the left
+                    Box(Modifier.padding(top = 48.dp, start = 88.dp)) {
+                        VideoContent(true, remember { MusicSearchViewModel(load) }, player, saved, {}, { _, _ -> }, {}, page)
+                    }
+                }
+            }
+        }
+    }
+    protected val watching get() = MusicState(track = videos[1], playing = true, durationMs = videos[1].durationMs)
 }
-class MusicPlayingRenderTest : MusicRender() {
+class VideoWatchRenderTest : VideoRender() {
+    override val load: suspend (String) -> List<Track> = { videos }
+    @Test fun render() = videos("video_watch", true, UiStyle.GLASS, watching)
+}
+class VideoEmptyRenderTest : VideoRender() {
+    override val load: suspend (String) -> List<Track> = { throw YouTubeException(YouTubeException.Reason.LIMIT_REACHED, "") }
+    @Test fun render() = videos("video_limit", false, UiStyle.GLASS, MusicState(track = songs[0], playing = true))
+}
+class VideoFailedPrismRenderTest : VideoRender() {
+    @Config(qualifiers = "in-w800dp-h360dp-land-420dpi")
+    @Test fun render() = videos("video_failed", false, UiStyle.PRISM, watching.copy(playing = false, failed = true), page = 1)
+}
+class VideoSettingsRenderTest : VideoRender() {
+    @Test fun render() = videos("video_settings", true, UiStyle.GLASS, MusicState(), page = 2)
+}
+class TurboOnRenderTest : ScreenRender() {
     @Test fun render() {
-        org.robolectric.shadows.ShadowWebView.setCurrentWebViewPackage(android.content.pm.PackageInfo())
-        music("music_playing", true, UiStyle.GLASS, emptyList(), MusicState(track = videos[1], durationMs = videos[1].durationMs))
+        com.movtery.zalithlauncher.setting.GameSettings.turboMode.save(true)
+        settings("turbo_on", true, GlassMode.FULL, NormalNavKey.Settings.Booster)
     }
 }
-class MusicPlayingPrismRenderTest : MusicRender() {
-    @Config(qualifiers = "w800dp-h360dp-land-420dpi") @Test fun render() {
-        org.robolectric.shadows.ShadowWebView.setCurrentWebViewPackage(android.content.pm.PackageInfo())
-        music("music_playing_small", false, UiStyle.PRISM, songs.take(2) + videos.take(2), MusicState(track = videos[1], durationMs = videos[1].durationMs))
-    }
-}
+class GameSettingsRenderTest : ScreenRender() { @Test fun render() = settings("game", false, GlassMode.FULL, NormalNavKey.Settings.Game) }
 class MusicSettingsRenderTest : MusicRender() {
     override val page = "SETTINGS"
     @Config(qualifiers = "in-w890dp-h411dp-land-420dpi") @Test fun render() =
@@ -688,7 +707,7 @@ abstract class GameMenuRender : ScreenRender() {
     }
 
     /** Songs in a panel as wide as the one of the menu */
-    protected fun songs(name: String, style: UiStyle, dark: Boolean, library: List<Track>, searching: Boolean = false, player: MusicState = MusicState(track = library[1], playing = false, durationMs = library[1].durationMs, shuffle = true), hidden: Track? = null) {
+    protected fun songs(name: String, style: UiStyle, dark: Boolean, library: List<Track>, searching: Boolean = false, player: MusicState = MusicState(track = library[1], playing = false, durationMs = library[1].durationMs, shuffle = true), watching: Boolean = false) {
         prepare(dark, GlassMode.FULL)
         LauncherSettings.uiStyle.save(style)
         render(name) {
@@ -704,7 +723,9 @@ abstract class GameMenuRender : ScreenRender() {
                     androidx.compose.foundation.Image(picture.asImageBitmap(), null, Modifier.fillMaxSize())
                     CompositionLocalProvider(LocalGameBackdrop provides backdrop.takeIf { isGlassEnabled() }) {
                         DialogSurface(modifier = Modifier.padding(12.dp).size(284.dp, 387.dp), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
-                            GameMusicContent(remember { MusicSearchViewModel { library }.apply { if (searching) search() } }, player, library, { _, _ -> }, {}, hidden = hidden)
+                            val search = remember { MusicSearchViewModel { library }.apply { if (searching) search() } }
+                            if (watching) GameVideoContent(search, player, library.take(1), { _, _ -> }, { _, _ -> })
+                            else GameMusicContent(search, player, library, { _, _ -> }, {})
                         }
                     }
                 }
@@ -745,19 +766,19 @@ abstract class GameMenuRender : ScreenRender() {
     }
 }
 class GameMenuDayRenderTest : GameMenuRender() { @Test fun render() = menu("menu_game", 0, UiStyle.GLASS) }
-class GameMenuBoostRenderTest : GameMenuRender() { @Test fun render() = menu("menu_boost", 2, UiStyle.GLASS, night = true, controls = 1) }
+class GameMenuBoostRenderTest : GameMenuRender() { @Test fun render() = menu("menu_boost", 3, UiStyle.GLASS, night = true, controls = 1) }
 class GameMenuMusicRenderTest : GameMenuRender() { @Test fun render() = menu("menu_music", 1, UiStyle.GLASS) }
 class GameMenuLightRenderTest : GameMenuRender() { @Test fun render() = menu("menu_light", 0, UiStyle.GLASS, dark = false, night = true) }
-class GameMenuLiteRenderTest : GameMenuRender() { @Test fun render() = menu("menu_lite", 2, UiStyle.GLASS, GlassMode.LITE) }
+class GameMenuLiteRenderTest : GameMenuRender() { @Test fun render() = menu("menu_lite", 3, UiStyle.GLASS, GlassMode.LITE) }
 class GameMenuOffRenderTest : GameMenuRender() { @Test fun render() = menu("menu_off", 0, UiStyle.GLASS, GlassMode.OFF) }
 class GameMenuPrismRenderTest : GameMenuRender() { @Test fun render() = menu("menu_prism", 0, UiStyle.PRISM, dark = false) }
-class GameMenuPrismBoostRenderTest : GameMenuRender() { @Test fun render() = menu("menu_prism_boost", 2, UiStyle.PRISM, night = true) }
+class GameMenuPrismBoostRenderTest : GameMenuRender() { @Test fun render() = menu("menu_prism_boost", 3, UiStyle.PRISM, night = true) }
 private val menuSongs = listOf("Morning in the Village" to "Example Artist", "Redstone Lullaby" to "Another Artist", "Deep Below" to "Example Artist", "Nether Sunrise" to "Somebody Else")
     .mapIndexed { index, (title, artist) -> Track("$index", title, artist, 120_000L + index * 17_000L, "file:///$index.mp3") }
 class GameMenuSongsRenderTest : GameMenuRender() { @Test fun render() = songs("menu_songs", UiStyle.GLASS, true, menuSongs) }
 class GameMenuPrismSongsRenderTest : GameMenuRender() { @Test fun render() = songs("menu_prism_songs", UiStyle.PRISM, true, menuSongs, searching = true) }
 class GameMenuTallBoostRenderTest : GameMenuRender() {
-    @Config(qualifiers = "w891dp-h900dp-420dpi") @Test fun render() = menu("menu_tall_boost", 2, UiStyle.GLASS)
+    @Config(qualifiers = "w891dp-h900dp-420dpi") @Test fun render() = menu("menu_tall_boost", 3, UiStyle.GLASS)
 }
 class GameMenuTallGameRenderTest : GameMenuRender() {
     @Config(qualifiers = "w891dp-h900dp-420dpi") @Test fun render() = menu("menu_tall_game", 0, UiStyle.PRISM, controls = 2)
@@ -891,12 +912,10 @@ abstract class YouTubeWindowRender : GameMenuRender() {
     protected fun window(name: String, style: UiStyle, menu: MenuState, tapAt: Pair<Float, Float>? = null, content: @Composable () -> Unit) {
         //pages stay blank here, only their surroundings are drawn
         org.robolectric.shadows.ShadowWebView.setCurrentWebViewPackage(android.content.pm.PackageInfo())
-        menu(name, 1, style, menu = menu, tapAt = tapAt, above = content)
+        menu(name, 2, style, menu = menu, tapAt = tapAt, above = content)
     }
-    protected val apps = listOf("Green Music", "Some Player", "YouTube Music").mapIndexed { index, name ->
-        val icon = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).apply { eraseColor(listOf(0xFF2EBD59, 0xFF7B61FF, 0xFFE53935)[index].toInt()) }
-        MusicApp(android.content.ComponentName(if (index == 2) "com.google.android.apps.youtube.music" else "app$index", "Player"), name, icon)
-    }
+    protected val videos = listOf("How to Build a Starter Iron Farm" to "Example Channel", "Redstone Lullaby" to "Another Artist", "100 Days on a Tiny Island" to "Somebody Else")
+        .mapIndexed { index, (title, channel) -> youTubeTrack("video00000$index", title, channel, 420_000L + index * 61_000L, null) }
     protected val playing = MusicState(track = youTubeTrack("video000001", "Redstone Lullaby", "Another Artist", 137_000L, null), loading = true, durationMs = 137_000L)
 }
 class YouTubePlayerRenderTest : YouTubeWindowRender() {
@@ -923,21 +942,21 @@ class YouTubeHasNoBarRenderTest : YouTubeWindowRender() {
 class YouTubeFailedRenderTest : YouTubeWindowRender() {
     @Test fun render() = window("youtube_failed", UiStyle.PRISM, MenuState.HIDE) { YouTubePlayerWindow(menuOpen = false, player = playing.copy(loading = false, failed = true)) }
 }
-class MusicAppDialogRenderTest : YouTubeWindowRender() {
-    @Test fun render() = window("app_dialog", UiStyle.GLASS, MenuState.HIDE) { MusicAppDialog(apps, {}, {}, {}) }
-}
-class MusicAppDialogPrismRenderTest : YouTubeWindowRender() {
-    @Config(qualifiers = "in-w800dp-h360dp-land-420dpi")
-    @Test fun render() = window("app_dialog_prism", UiStyle.PRISM, MenuState.HIDE) { MusicAppDialog(apps, {}, {}, {}) }
-}
-class HideButtonRenderTest : YouTubeWindowRender() {
-    @Test fun render() = songs("menu_hide", UiStyle.GLASS, true, menuSongs, player = playing)
-}
-class ShowButtonRenderTest : YouTubeWindowRender() {
+class YouTubeSmallRenderTest : YouTubeWindowRender() {
     @Test fun render() {
-        val track = Track("app", "Redstone Lullaby", "Another Artist", 137_000L, "")
-        songs("menu_show", UiStyle.PRISM, true, menuSongs, player = MusicState(track = track, playing = false, durationMs = 137_000L, app = PlayingApp("some.player", "Some Player")), hidden = playing.track)
+        MusicSettings.windowBig.save(false)
+        window("youtube_small", UiStyle.PRISM, MenuState.HIDE) { YouTubePlayerWindow(menuOpen = false, player = playing) }
     }
+}
+class VideoMenuRenderTest : YouTubeWindowRender() {
+    @Test fun render() = songs("menu_videos", UiStyle.GLASS, true, videos, searching = true, player = playing, watching = true)
+}
+class GameMenuVideosRenderTest : YouTubeWindowRender() { @Test fun render() = menu("menu_videos_tab", 2, UiStyle.GLASS, night = true) }
+class GameMenuVideosPrismRenderTest : YouTubeWindowRender() {
+    @Config(qualifiers = "in-w891dp-h411dp-land-420dpi") @Test fun render() = menu("menu_videos_prism", 2, UiStyle.PRISM, dark = false)
+}
+class MusicWhileWatchingRenderTest : YouTubeWindowRender() {
+    @Test fun render() = songs("menu_music_watching", UiStyle.GLASS, true, menuSongs, searching = true, player = playing)
 }
 class YouTubePlayerMenuRenderTest : YouTubeWindowRender() {
     @Test fun render() = window("youtube_player_menu", UiStyle.GLASS, MenuState.SHOW) { YouTubePlayerWindow(menuOpen = true, player = playing) }
@@ -998,6 +1017,9 @@ class HuntOverRenderTest : DoctorRender() {
 }
 class CrashModRenderTest : DoctorRender() {
     @Test fun render() = crash("crash_mod", CrashFinding(CrashCause.MOD, listOf("Rockets"), listOf("rockets.jar")), listOf(CrashFix.TurnOff(listOf("rockets.jar"), "Rockets"), CrashFix.FindMod))
+}
+class CrashTurboRenderTest : DoctorRender() {
+    @Test fun render() = crash("crash_turbo", CrashFinding(CrashCause.UNKNOWN), listOf(CrashFix.TurboOff, CrashFix.CheckMods, CrashFix.FindMod))
 }
 class CrashMemoryRenderTest : DoctorRender() {
     @Config(qualifiers = "in-w800dp-h360dp-land-420dpi")

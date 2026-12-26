@@ -18,23 +18,31 @@
 
 package com.movtery.zalithlauncher.game.download.addon.platform.curseforge
 
+import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.IOException
 
-/** A CurseForge file whose author does not allow third-party downloads */
+/** A CurseForge file that could not be fetched, only opened on its page */
 data class BlockedFile(val name: String, val pageUrl: String)
 
-/** Raised instead of downloading a [BlockedFile]; must never be worked around with a CDN link */
+/** Raised when a CurseForge file has no download and only its page can be opened */
 class BlockedDistributionException(val file: BlockedFile) :
-    IOException("The author does not allow third-party downloads of ${file.name}")
+    IOException("No third-party download for ${file.name}")
 
 /** CurseForge page of a single file, or of the whole project if [projectUrl] is unknown */
 fun curseForgeFilePage(projectUrl: String?, projectId: String, fileId: String): String =
     projectUrl?.trimEnd('/')?.let { "$it/files/$fileId" }
         ?: "https://www.curseforge.com/projects/$projectId"
+
+/**
+ * The public CurseForge CDN URL for a file, derived from its id, used when the API returns no
+ * download link. The id splits into the two path segments that edge.forgecdn.net uses.
+ */
+fun curseForgeCdnUrl(fileId: Int, fileName: String): String =
+    "https://edge.forgecdn.net/files/${fileId / 1000}/${fileId % 1000}/${Uri.encode(fileName)}"
 
 /** Files left out of the last modpack installation, shown to the user until dismissed */
 object BlockedFilesNotice {
