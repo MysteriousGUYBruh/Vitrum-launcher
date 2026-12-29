@@ -91,6 +91,7 @@ import com.movtery.zalithlauncher.game.support.touch_controller.touchControllerT
 import com.movtery.zalithlauncher.game.version.installed.Version
 import com.movtery.zalithlauncher.setting.ControlSettings
 import com.movtery.zalithlauncher.setting.GameUiSettings
+import com.movtery.zalithlauncher.setting.enums.HudMode
 import com.movtery.zalithlauncher.setting.MiscSettings
 import com.movtery.zalithlauncher.setting.enums.MouseControlMode
 import com.movtery.zalithlauncher.setting.enums.isLauncherInDarkTheme
@@ -114,6 +115,8 @@ import com.movtery.zalithlauncher.ui.control.hotbarPercentage
 import com.movtery.zalithlauncher.ui.control.input.TextInputMode
 import com.movtery.zalithlauncher.ui.control.mouse.SwitchableMouseLayout
 import com.movtery.zalithlauncher.ui.screens.game.elements.DraggableGameBall
+import com.movtery.zalithlauncher.ui.screens.game.elements.GameHud
+import com.movtery.zalithlauncher.ui.screens.game.elements.hudPlace
 import com.movtery.zalithlauncher.ui.screens.game.elements.ForceCloseOperation
 import com.movtery.zalithlauncher.ui.screens.game.elements.GameMenuSubscreen
 import com.movtery.zalithlauncher.ui.screens.game.elements.GameMusicBar
@@ -876,9 +879,20 @@ fun GameScreen(
                 )
             }
         } else {
+            val advancedHud = GameUiSettings.hudMode.state == HudMode.ADVANCED
+            if (advancedHud) {
+                GameHud(
+                    modifier = hudPlace(
+                        place = GameUiSettings.hudPlace.state,
+                        menuButton = GameUiSettings.menuBallPos.state.takeIf { GameUiSettings.showMenuBall.state }
+                    ),
+                    engine = version.rendererInfo?.name
+                )
+            }
+
             if (GameUiSettings.showMenuBall.state) {
                 //在这里根据设置决定是否启用帧率捕获协程
-                val showFps = GameUiSettings.showFPS.state
+                val showFps = GameUiSettings.showFPS.state && !advancedHud
                 DisposableEffect(showFps) {
                     if (showFps) viewModel.startFpsCapture()
                     onDispose {
@@ -899,7 +913,7 @@ fun GameScreen(
                     fpsHistory = { viewModel.fpsHistory },
                     fpsMax = { viewModel.fpsMax },
                     fpsMin = { viewModel.fpsMin },
-                    showMemory = GameUiSettings.showMemory.state,
+                    showMemory = GameUiSettings.showMemory.state && !advancedHud,
                     opened = viewModel.gameMenuState == MenuState.SHOW,
                     alpha = GameUiSettings.menuBallOpacity.state / 100f,
                     onClick = {

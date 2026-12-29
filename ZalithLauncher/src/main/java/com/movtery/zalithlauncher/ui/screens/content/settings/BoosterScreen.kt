@@ -57,6 +57,8 @@ import com.movtery.zalithlauncher.game.booster.DeviceStatus
 import com.movtery.zalithlauncher.game.booster.FrameLimits
 import com.movtery.zalithlauncher.game.booster.applyBoosterMode
 import com.movtery.zalithlauncher.game.booster.canCloseOtherApps
+import com.movtery.zalithlauncher.game.booster.LastGame
+import com.movtery.zalithlauncher.game.booster.LastGameStore
 import com.movtery.zalithlauncher.game.booster.cleanMemory
 import com.movtery.zalithlauncher.game.booster.currentBoosterMode
 import com.movtery.zalithlauncher.game.booster.readDeviceStatus
@@ -82,8 +84,10 @@ import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.ListSettin
 import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SettingsCard
 import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SettingsCardColumn
 import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SwitchSettingsCard
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun BoosterScreen(
@@ -91,6 +95,7 @@ fun BoosterScreen(
     settingsScreenKey: TitledNavKey?,
     mainScreenKey: TitledNavKey?
 ) {
+    val lastGame by produceState<LastGame?>(null) { value = withContext(Dispatchers.IO) { LastGameStore.read() } }
     BaseScreen(
         Triple(key, mainScreenKey, false),
         Triple(NormalNavKey.Settings.Booster, settingsScreenKey, false)
@@ -112,6 +117,14 @@ fun BoosterScreen(
 
             AnimatedItem { ctx ->
                 TurboCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animated(ctx)
+                )
+            }
+
+            AnimatedItem { ctx ->
+                FrameGenCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animated(ctx)
@@ -143,6 +156,17 @@ fun BoosterScreen(
                     )
 
                     DeviceStatusCard(modifier = Modifier.fillMaxWidth())
+                }
+            }
+
+            lastGame?.let { game ->
+                AnimatedItem { ctx ->
+                    LastGameCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animated(ctx),
+                        game = game
+                    )
                 }
             }
 
@@ -327,6 +351,40 @@ private fun DeviceStatusCard(modifier: Modifier = Modifier) {
                     )
                 }
             )
+        }
+    }
+}
+
+/** How the latest game went, so that a change of the settings can be judged */
+@Composable
+private fun LastGameCard(game: LastGame, modifier: Modifier = Modifier) {
+    SettingsCard(modifier = modifier, position = CardPosition.Single) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(all = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val minutes = (game.playedMs / 60_000).toInt()
+            TitleAndSummary(
+                title = stringResource(R.string.last_game_title),
+                summary = stringResource(
+                    R.string.last_game_summary,
+                    game.version,
+                    if (minutes < 60) stringResource(R.string.booster_forecast_minutes, minutes)
+                    else stringResource(R.string.booster_forecast_hours, minutes / 60, minutes % 60)
+                )
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf(
+                    R.string.booster_stats_average to "${game.averageFps} FPS",
+                    R.string.booster_stats_low to "${game.lowFps} FPS",
+                    R.string.last_game_battery to (game.batteryUsed?.let { "$it%" } ?: "–"),
+                    R.string.last_game_hottest to (game.hottestCelsius?.let { "%.0f °C".format(it) } ?: "–")
+                ).forEach { (label, value) ->
+                    StatusItem(modifier = Modifier.weight(1f), label = stringResource(label), value = value)
+                }
+            }
         }
     }
 }

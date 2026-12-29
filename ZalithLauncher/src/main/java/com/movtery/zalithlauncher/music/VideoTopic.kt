@@ -46,20 +46,9 @@ enum class VideoTopic(
 ) {
     /** A bit of everything */
     ALL(R.string.video_topic_all),
-    HORROR(
-        R.string.video_topic_horror,
-        listOf(
-            "UCS3Iac7JbyHzuXmYj34weRw", //Swayle
-            "UCAb5fqk2815yU_6q-xS80Pw", //ShadowMech
-            "UC6Wl77tvLJCAZDlzq2CWJhg", //Vivilly
-            "UCsWwltHud8jAo7txdIOqMSg", //Chiefxd
-            "UC-gegyNdtUkHX7L4shXAFcA", //Vrumpo
-            "UCb4GRC2hfjGY19Yq8KMB46Q" //Evident
-        ),
-        Regex("horror|scar[yie]|terrif|creep(?!er)|dweller|nightmare|haunt|disturb|curse|fog|fear|evil|parasite", RegexOption.IGNORE_CASE)
-    ),
+    /** Stories that players tell on their servers */
     SMP(
-        R.string.video_topic_smp,
+        R.string.video_topic_movies,
         listOf(
             "UCPLMPHT-d8GZOqL_AHJFdQQ", //Parrot
             "UChsvwjv3ApZNAz3oeiUAWWQ", //JoofyLooby

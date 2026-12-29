@@ -64,6 +64,7 @@ import com.movtery.zalithlauncher.setting.GameUiSettings
 import com.movtery.zalithlauncher.setting.MusicSettings
 import com.movtery.zalithlauncher.setting.RendererSettings
 import com.movtery.zalithlauncher.setting.enums.FpsDisplayMode
+import com.movtery.zalithlauncher.setting.enums.HudMode
 import com.movtery.zalithlauncher.setting.enums.GamepadInputMode
 import com.movtery.zalithlauncher.setting.enums.GestureActionType
 import com.movtery.zalithlauncher.setting.enums.MouseControlMode
@@ -270,6 +271,8 @@ private fun GameActionContent(
 ) {
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    //the bar of the advanced display has both already
+    val ballShowsStatus = GameUiSettings.showMenuBall.state && GameUiSettings.hudMode.state == HudMode.NORMAL
     LazyColumn(
         modifier = modifier.lazyScrollWithBar(listState),
         state = listState,
@@ -362,6 +365,18 @@ private fun GameActionContent(
                 enabled = GameUiSettings.showMenuBall.state
             )
         }
+        item {
+            MenuListLayout(
+                modifier = Modifier.fillMaxWidth(),
+                title = stringResource(R.string.hud_title),
+                items = HudMode.entries,
+                currentItem = GameUiSettings.hudMode.state,
+                onItemChange = { GameUiSettings.hudMode.save(it) },
+                getItemText = { stringResource(it.nameRes) },
+                color = color,
+                contentColor = contentColor
+            )
+        }
         //帧率显示
         item {
             MenuSwitchButton(
@@ -371,7 +386,7 @@ private fun GameActionContent(
                 onSwitch = { GameUiSettings.showFPS.save(it) },
                 color = color,
                 contentColor = contentColor,
-                enabled = GameUiSettings.showMenuBall.state
+                enabled = ballShowsStatus
             )
         }
         //帧率显示模式
@@ -387,7 +402,7 @@ private fun GameActionContent(
                 getItemText = { stringResource(it.nameRes) },
                 color = color,
                 contentColor = contentColor,
-                enabled = GameUiSettings.showMenuBall.state && GameUiSettings.showFPS.state
+                enabled = ballShowsStatus && GameUiSettings.showFPS.state
             )
         }
         //内存显示
@@ -399,7 +414,7 @@ private fun GameActionContent(
                 onSwitch = { GameUiSettings.showMemory.save(it) },
                 color = color,
                 contentColor = contentColor,
-                enabled = GameUiSettings.showMenuBall.state
+                enabled = ballShowsStatus
             )
         }
         item {

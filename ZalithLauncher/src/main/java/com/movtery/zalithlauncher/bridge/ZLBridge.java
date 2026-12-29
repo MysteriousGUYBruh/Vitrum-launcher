@@ -71,6 +71,12 @@ public final class ZLBridge {
     @Keep public static native void releaseBridgeWindow();
     /** Limits every renderer to the given frame rate, 0 removes the limit */
     @Keep public static native void setFrameLimit(int fps);
+    // Pictures between the frames of the game: 0 for none, 1 light, 2 smooth. Factor: pictures for 100 frames, 0 to fill up the screen
+    @Keep public static native void setFrameGen(int mode, int factor);
+    // Pictures a second that the screen can show while it runs, 0 while it is off, -1 if the renderer does not allow it
+    @Keep public static native int getFrameGenRate();
+    // Pictures presented so far while frames are generated
+    @Keep public static native int getShownFrames();
     /** Fills in the times of the latest frames in microseconds and returns how many there are */
     @Keep public static native int getFrameTimes(int[] outTimes);
     /** The thread that presents the frames, 0 before the first one */

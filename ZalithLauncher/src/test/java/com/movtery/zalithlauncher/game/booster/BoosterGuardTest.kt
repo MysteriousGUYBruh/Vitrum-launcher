@@ -1,6 +1,7 @@
 package com.movtery.zalithlauncher.game.booster
 
 import android.os.PowerManager
+import com.movtery.zalithlauncher.setting.enums.FrameGenFactor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -49,6 +50,8 @@ class BoosterGuardTest {
         assertEquals(FrameLimit(45, FrameHold.HEAT), combineLimits(60, 45, 0))
         assertEquals(FrameLimit(30, FrameHold.BATTERY), combineLimits(0, 45, 30))
         assertEquals("the player's own limit is no holding back", FrameLimit(30), combineLimits(30, 45, 45))
+        assertEquals(listOf(30, 40, 30, 20), FrameGenFactor.entries.map { it.drawn(60) })
+        assertEquals("the other half is generated", FrameLimit(60, FrameHold.FRAME_GEN), combineLimits(90, 0, 0, frameGen = 60))
     }
 
     @Test

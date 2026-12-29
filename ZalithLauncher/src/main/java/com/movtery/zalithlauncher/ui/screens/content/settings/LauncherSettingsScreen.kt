@@ -78,6 +78,7 @@ import com.movtery.zalithlauncher.utils.network.cleanApiKey
 import com.movtery.zalithlauncher.coroutine.Task
 import com.movtery.zalithlauncher.coroutine.TaskSystem
 import com.movtery.zalithlauncher.path.PathManager
+import com.movtery.zalithlauncher.setting.GameSettings
 import com.movtery.zalithlauncher.setting.LauncherSettings
 import com.movtery.zalithlauncher.setting.enums.AppLanguage
 import com.movtery.zalithlauncher.setting.enums.BackgroundBlur
@@ -186,6 +187,8 @@ fun LauncherSettingsScreen(
                         summary = stringResource(R.string.settings_ui_style_summary),
                         getItemText = { stringResource(it.textRes) }
                     )
+
+                    HudSettings()
 
                     //the other style brings its own colors and home screen
                     val prism = isPrismStyle()
@@ -413,6 +416,18 @@ fun LauncherSettingsScreen(
                         )
                     }
                 }
+            }
+
+            AnimatedItem { ctx ->
+                SwitchSettingsCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animated(ctx),
+                    position = CardPosition.Single,
+                    unit = GameSettings.modCheck,
+                    title = stringResource(R.string.settings_mod_check_title),
+                    summary = stringResource(R.string.settings_mod_check_summary)
+                )
             }
 
             //动画设置板块

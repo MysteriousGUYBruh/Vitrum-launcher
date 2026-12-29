@@ -79,6 +79,10 @@ struct pojav_environ_s {
     _Atomic uint32_t frameTimesUs[FRAME_TIMES]; // Ring of the times between presented frames
     _Atomic int32_t renderThread; // The thread that presents the frames, 0 before the first one
     _Atomic int32_t renderLoad; // Percent of a frame that this thread computes instead of waiting, -1 if unknown
+    _Atomic int32_t frameGenMode; // Frame generation that the player wants: 0 off, 1 light, 2 smooth
+    _Atomic int32_t frameGenFactor; // Pictures for 100 frames, 0 to fill up the screen
+    _Atomic int32_t frameGenState; // -1 if the renderer does not allow it, 0 off, 1 running
+    _Atomic uint32_t shownFrames; // Pictures presented while frames are generated
 #define ADD_CALLBACK_WWIN(NAME) \
     GLFW_invoke_##NAME##_func* GLFW_invoke_##NAME;
     ADD_CALLBACK_WWIN(Char);

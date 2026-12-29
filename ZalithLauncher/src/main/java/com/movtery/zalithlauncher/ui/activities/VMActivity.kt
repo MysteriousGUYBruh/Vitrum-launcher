@@ -595,7 +595,9 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
             ).show()
         }
 
-        BoosterGuard.start(this, lifecycleScope)
+        BoosterGuard.start(this, lifecycleScope) {
+            vmViewModel.currentLayout?.session?.takeIf { it.handler.type == HandlerType.GAME }?.activityTitle
+        }
         LiveTuning.start(lifecycleScope)
         if (TurboMode.isOn) DrawingFirst.start(lifecycleScope)
         lifecycleScope.launch {
@@ -623,7 +625,9 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                 LaunchedEffect(
                     GameSettings.boosterCooling.state,
                     GameSettings.boosterBattery.state,
-                    GameSettings.boosterRest.state
+                    GameSettings.boosterRest.state,
+                    GameSettings.frameGen.state,
+                    GameSettings.frameGenFactor.state
                 ) {
                     BoosterGuard.apply()
                 }

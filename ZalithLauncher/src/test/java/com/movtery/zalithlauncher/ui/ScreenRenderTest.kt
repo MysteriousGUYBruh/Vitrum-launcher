@@ -109,6 +109,7 @@ import com.movtery.zalithlauncher.ui.screens.game.elements.GameMusicContent
 import com.movtery.zalithlauncher.ui.screens.game.elements.GameVideoContent
 import com.movtery.zalithlauncher.ui.screens.game.elements.SpeedTestCard
 import com.movtery.zalithlauncher.ui.screens.game.elements.YouTubePlayerWindow
+import com.movtery.zalithlauncher.ui.screens.game.elements.hudPlace
 import com.movtery.zalithlauncher.ui.screens.main.CrashFix
 import com.movtery.zalithlauncher.ui.screens.main.CrashHelp
 import com.movtery.zalithlauncher.ui.screens.main.CrashHelpContent
@@ -549,6 +550,26 @@ class PrismColorsDefaultRenderTest : ScreenRender() {
     @Config(qualifiers = "in-w800dp-h1100dp-420dpi") @Test fun render() =
         prismColors("prism_colors_default", PrismColors(), dark = false, page = NormalNavKey.Settings.Launcher)
 }
+class HudSettingsRenderTest : ScreenRender() {
+    @Config(qualifiers = "w891dp-h1100dp-420dpi") @Test fun render() {
+        com.movtery.zalithlauncher.setting.GameUiSettings.hudMode.save(com.movtery.zalithlauncher.setting.enums.HudMode.ADVANCED)
+        settings("hud_settings", true, GlassMode.FULL)
+    }
+}
+class HudSettingsIndonesianRenderTest : ScreenRender() {
+    @Config(qualifiers = "in-w800dp-h1700dp-420dpi") @Test fun render() {
+        com.movtery.zalithlauncher.setting.GameUiSettings.hudMode.save(com.movtery.zalithlauncher.setting.enums.HudMode.ADVANCED)
+        prism("hud_settings_in", false, NormalNavKey.Settings.Launcher)
+    }
+}
+class BoosterReportRenderTest : ScreenRender() {
+    @Config(qualifiers = "w891dp-h1500dp-420dpi") @Test fun render() {
+        com.movtery.zalithlauncher.setting.GameSettings.frameGen.save(com.movtery.zalithlauncher.setting.enums.FrameGenMode.SMOOTH)
+        RuntimeEnvironment.getApplication().let { it.applicationInfo.nativeLibraryDir = it.filesDir.absolutePath; PathManager.refreshPaths(it) }
+        com.movtery.zalithlauncher.game.booster.LastGameStore.write(com.movtery.zalithlauncher.game.booster.LastGame("Fabric 1.21.1", 4_320_000, 58, 41, 12, 41.3f))
+        settings("booster_report", true, GlassMode.FULL, NormalNavKey.Settings.Booster)
+    }
+}
 class BoosterRenderTest : ScreenRender() { @Test fun render() = settings("booster", true, GlassMode.FULL, NormalNavKey.Settings.Booster) }
 
 /** The player with songs but without its service or network */
@@ -766,6 +787,31 @@ abstract class GameMenuRender : ScreenRender() {
     }
 }
 class GameMenuDayRenderTest : GameMenuRender() { @Test fun render() = menu("menu_game", 0, UiStyle.GLASS) }
+class GameHudRenderTest : GameMenuRender() {
+    @Test fun render() = menu("hud_game", 0, UiStyle.GLASS, menu = MenuState.HIDE) {
+        val readings = com.movtery.zalithlauncher.game.booster.HudReadings(
+            gpuModel = "Adreno 740", cpuPercent = 38, gpuPercent = 71, watts = 5.4f, usedMemory = 5_600_000_000, totalMemory = 8_200_000_000,
+            cpuCelsius = 63, battery = com.movtery.zalithlauncher.game.booster.DeviceStatus(82, false, 38.2f, 0), shownFps = 60
+        )
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            com.movtery.zalithlauncher.ui.screens.game.elements.HudBar(
+                items = com.movtery.zalithlauncher.setting.enums.HudItem.entries, readings = readings, engine = "MobileGlues", fps = 30,
+                frames = IntArray(60) { if (it == 22) 71_000 else 32_000 + it * 7 % 5 * 700 }, opacity = 0.55f,
+                modifier = hudPlace(com.movtery.zalithlauncher.setting.enums.HudPlace.CENTER, androidx.compose.ui.geometry.Offset.Zero)
+            )
+        }
+    }
+}
+class GameMenuFrameGenRenderTest : GameMenuRender() {
+    @Config(qualifiers = "w891dp-h1200dp-420dpi") @Test fun render() {
+        com.movtery.zalithlauncher.setting.GameSettings.frameGen.save(com.movtery.zalithlauncher.setting.enums.FrameGenMode.SMOOTH)
+        com.movtery.zalithlauncher.setting.GameSettings.frameGenFactor.save(com.movtery.zalithlauncher.setting.enums.FrameGenFactor.ONE_AND_A_HALF)
+        menu("menu_frame_gen", 3, UiStyle.GLASS)
+    }
+}
+class GameMenuHudRenderTest : GameMenuRender() {
+    @Config(qualifiers = "w891dp-h1200dp-420dpi") @Test fun render() = menu("menu_hud", 0, UiStyle.GLASS)
+}
 class GameMenuBoostRenderTest : GameMenuRender() { @Test fun render() = menu("menu_boost", 3, UiStyle.GLASS, night = true, controls = 1) }
 class GameMenuMusicRenderTest : GameMenuRender() { @Test fun render() = menu("menu_music", 1, UiStyle.GLASS) }
 class GameMenuLightRenderTest : GameMenuRender() { @Test fun render() = menu("menu_light", 0, UiStyle.GLASS, dark = false, night = true) }

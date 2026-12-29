@@ -11,6 +11,7 @@ import com.movtery.zalithlauncher.game.version.installed.VersionInfo
 import com.movtery.zalithlauncher.game.version.installed.VersionType
 import com.movtery.zalithlauncher.game.versioninfo.MinecraftVersion
 import com.movtery.zalithlauncher.path.PathManager
+import com.movtery.zalithlauncher.setting.GameSettings
 import com.movtery.zalithlauncher.ui.ShadowMMKV
 import com.movtery.zalithlauncher.ui.screens.main.CrashHelper
 import java.io.File
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -67,6 +69,7 @@ class ModDoctorTest {
             VersionInfo("1.20.1", VersionInfo.QuickPlay(false, false, false), listOf(VersionInfo.LoaderInfo(ModLoader.FABRIC, "0.16.0")), MinecraftVersion.Type.Release),
             true, VersionType.MODLOADERS
         )
+        GameSettings.modCheck.save(true)
         doctor = ModDoctorViewModel()
         CoroutineScope(Dispatchers.Main).launch { doctor.plays.collect { plays += it } }
     }
@@ -98,6 +101,16 @@ class ModDoctorTest {
         wait { (doctor.state as? ModDoctorState.Checked)?.let { !it.working && it.changes.isNotEmpty() } == true }
         assertTrue(File(version.getGameDir(), "mods/c.jar.disabled").exists())
         assertEquals("the one from before is still there", 1, (doctor.state as ModDoctorState.Checked).issues.size)
+    }
+
+    @Test
+    fun leavesTheModsAloneUnlessWanted() {
+        assertFalse("off by default", GameSettings.modCheck.defaultValue)
+        GameSettings.modCheck.save(false)
+        mod("a", "\"b\":\"*\"")
+        doctor.beforeLaunch(version, null)
+        wait { plays.isNotEmpty() }
+        assertEquals(ModDoctorState.Hidden, doctor.state)
     }
 
     @Test

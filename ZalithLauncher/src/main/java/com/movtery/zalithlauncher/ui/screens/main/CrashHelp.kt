@@ -140,6 +140,7 @@ object CrashHelper {
         if (finding.cause in turboSuspects && TurboMode.isOn) add(0, CrashFix.TurboOff)
         val maybeMod = finding.cause in setOf(CrashCause.MOD, CrashCause.UNKNOWN, CrashCause.RENDERER, CrashCause.INCOMPATIBLE_MODS, CrashCause.WORLD)
         if (maybeMod && mods > 1) add(CrashFix.FindMod)
+        if (!GameSettings.modCheck.getValue()) removeAll(setOf(CrashFix.CheckMods, CrashFix.FindMod))
     }
 
     /** What turbo mode can be to blame for, and where trying without it costs the least */

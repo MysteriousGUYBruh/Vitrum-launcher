@@ -19,6 +19,8 @@
 package com.movtery.zalithlauncher.setting
 
 import com.movtery.zalithlauncher.BuildKeys
+import com.movtery.zalithlauncher.setting.enums.FrameGenFactor
+import com.movtery.zalithlauncher.setting.enums.FrameGenMode
 import com.movtery.zalithlauncher.setting.enums.PerformanceProfile
 
 object GameSettings : SettingsRegistry() {
@@ -32,8 +34,8 @@ object GameSettings : SettingsRegistry() {
      */
     val skipGameIntegrityCheck = boolSetting("skipGameIntegrityCheck", false)
 
-    /** Looks for mods that cannot run together before every start */
-    val modCheckOnLaunch = boolSetting("modCheckOnLaunch", true)
+    /** Looks for mods that cannot run together before every start, and offers to find a bad one */
+    val modCheck = boolSetting("modCheck", false)
 
     /**
      * 版本自定义信息
@@ -70,6 +72,12 @@ object GameSettings : SettingsRegistry() {
 
     /** Starts with turbo mode in a row that ended before the game drew anything */
     val turboFailedStarts = intSetting("turboFailedStarts", 0, 0..9)
+
+    /** Pictures between the frames of the game */
+    val frameGen = enumSetting("frameGen", FrameGenMode.OFF)
+
+    /** How many of them */
+    val frameGenFactor = enumSetting("frameGenFactor", FrameGenFactor.AUTO)
 
     /**
      * The player's own values while a booster mode is active, see [com.movtery.zalithlauncher.game.booster.BoosterMode]

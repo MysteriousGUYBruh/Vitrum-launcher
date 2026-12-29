@@ -86,6 +86,9 @@ internal fun judge(results: List<TestResult>): TestReport {
 /** From sharp to coarse */
 internal val TestedModes = listOf(BoosterMode.BALANCED, BoosterMode.PERFORMANCE, BoosterMode.POWER_SAVER)
 
+/** The game has taken the mouse, so no menu is open */
+internal fun isInWorld() = ZLBridgeStates.cursorMode.value == CURSOR_DISABLED
+
 /** Decides about the resolution while the game runs, without touching what the player has set */
 object LiveTuning {
     private val _percent = MutableStateFlow<Int?>(null)
@@ -104,7 +107,7 @@ object LiveTuning {
     @Volatile
     private var away = false
 
-    private fun inWorld() = !away && ZLBridgeStates.cursorMode.value == CURSOR_DISABLED
+    private fun inWorld() = !away && isInWorld()
 
     fun setAway(away: Boolean) {
         this.away = away

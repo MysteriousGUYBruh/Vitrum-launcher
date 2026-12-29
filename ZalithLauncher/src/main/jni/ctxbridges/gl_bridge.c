@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include "gl_bridge.h"
 #include "egl_loader.h"
+#include "../frame_gen.h"
 
 //
 // Created by maks on 17.09.2022.
@@ -19,6 +20,7 @@
 static const char* g_LogTag = "GLBridge";
 static __thread gl_render_window_t* currentBundle;
 static EGLDisplay g_EglDisplay;
+static int g_swapInterval = -1; // What the game has asked for
 
 static EGLBoolean bridge_eglMakeCurrent(EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLContext ctx) {
     if (sfpew_eglMakeCurrent_p != NULL) return sfpew_eglMakeCurrent_p(dpy, draw, read, ctx);
@@ -35,6 +37,25 @@ static EGLContext bridge_eglCreateContext(EGLDisplay dpy, EGLConfig config, EGLC
     if (sfpew_eglCreateContext_p != NULL)
         return sfpew_eglCreateContext_p(dpy, config, share_list, attrib_list);
     return eglCreateContext_p(dpy, config, share_list, attrib_list);
+}
+
+static frame_gen_target_t frame_gen_target(void) {
+    return (frame_gen_target_t) {
+        .display = g_EglDisplay,
+        .config = currentBundle->config,
+        .window = currentBundle->surface,
+        .game = currentBundle->context,
+        .makeCurrent = bridge_eglMakeCurrent,
+        .swapBuffers = bridge_eglSwapBuffers,
+        .querySurface = eglQuerySurface_p
+    };
+}
+
+// Only the thread that draws has something to give back
+static void stop_frame_gen(void) {
+    if (currentBundle == NULL || !frameGenIsRunning()) return;
+    frameGenStop();
+    if (g_swapInterval >= 0) eglSwapInterval_p(g_EglDisplay, g_swapInterval);
 }
 
 bool gl_init() {
@@ -188,6 +209,7 @@ void gl_swap_surface(gl_render_window_t* bundle) {
 }
 
 void gl_make_current(gl_render_window_t* bundle) {
+    stop_frame_gen();
 
     if (bundle == NULL)
     {
@@ -228,13 +250,20 @@ void gl_make_current(gl_render_window_t* bundle) {
 void gl_swap_buffers() {
     if (currentBundle->state == STATE_RENDERER_NEW_WINDOW)
     {
+        stop_frame_gen();
         bridge_eglMakeCurrent(g_EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         gl_swap_surface(currentBundle);
         bridge_eglMakeCurrent(g_EglDisplay, currentBundle->surface, currentBundle->surface, currentBundle->context);
         currentBundle->state = STATE_RENDERER_ALIVE;
     }
 
-    if (currentBundle->surface != NULL)
+    frame_gen_target_t target = frame_gen_target();
+    if (frameGenIsRunning()) {
+        if (!frameGenSwap(&target)) stop_frame_gen();
+        return;
+    }
+
+    if (currentBundle->surface != NULL) {
         if (!bridge_eglSwapBuffers(g_EglDisplay, currentBundle->surface) && eglGetError_p() == EGL_BAD_SURFACE)
         {
             bridge_eglMakeCurrent(g_EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -246,7 +275,10 @@ void gl_swap_buffers() {
                 currentBundle->state = STATE_RENDERER_ALIVE;
             }
             __android_log_print(ANDROID_LOG_INFO, g_LogTag, "The window has died, awaiting window change");
+        } else {
+            frameGenStart(&target);
         }
+    }
 
 }
 
@@ -260,6 +292,7 @@ void gl_setup_window() {
 }
 
 void gl_swap_interval(int swapInterval) {
+    g_swapInterval = swapInterval;
     eglSwapInterval_p(g_EglDisplay, swapInterval);
 }
 

@@ -22,6 +22,7 @@ LOCAL_SRC_FILES := \
     bigcoreaffinity.c \
     perf_hint.c \
     frame_limit.c \
+    frame_gen.c \
     egl_bridge.c \
     ctxbridges/br_loader.c \
     ctxbridges/gl_bridge.c \

@@ -109,6 +109,7 @@ import com.movtery.zalithlauncher.game.version.mod.update.ModManifest
 import com.movtery.zalithlauncher.game.version.mod.update.ModUpdater
 import com.movtery.zalithlauncher.game.version.mod.update.SelectableModManifest
 import com.movtery.zalithlauncher.game.version.mod.update.toSelectableList
+import com.movtery.zalithlauncher.setting.GameSettings
 import com.movtery.zalithlauncher.setting.MiscSettings
 import com.movtery.zalithlauncher.ui.AndroidStringText
 import com.movtery.zalithlauncher.ui.androidText
@@ -933,7 +934,7 @@ private fun ModsActionsHeader(
                         enabled = enabled,
                     )
 
-                    if (hasModLoader) IconTextButton(
+                    if (hasModLoader && GameSettings.modCheck.state) IconTextButton(
                         onClick = onCheckMods,
                         painter = painterResource(R.drawable.ic_build_outlined),
                         text = stringResource(R.string.mod_check_button),

@@ -98,6 +98,8 @@ import com.movtery.zalithlauncher.game.booster.readFrameStats
 import com.movtery.zalithlauncher.game.version.installed.Version
 import com.movtery.zalithlauncher.setting.GameSettings
 import com.movtery.zalithlauncher.setting.RendererSettings
+import com.movtery.zalithlauncher.setting.enums.FrameGenFactor
+import com.movtery.zalithlauncher.setting.enums.FrameGenMode
 import com.movtery.zalithlauncher.setting.enums.ResolutionRule
 import com.movtery.zalithlauncher.setting.unit.floatRange
 import com.movtery.zalithlauncher.ui.components.DialogSurface
@@ -108,6 +110,7 @@ import com.movtery.zalithlauncher.ui.components.glassGel
 import com.movtery.zalithlauncher.ui.components.lazyScrollWithBar
 import com.movtery.zalithlauncher.ui.screens.content.elements.DisabledAlpha
 import com.movtery.zalithlauncher.ui.screens.content.settings.StatusItem
+import com.movtery.zalithlauncher.ui.screens.content.settings.label
 import com.movtery.zalithlauncher.ui.theme.cardColor
 import com.movtery.zalithlauncher.ui.theme.glass.LocalOnGlassOverlay
 import com.movtery.zalithlauncher.ui.theme.glass.glassTileRim
@@ -359,6 +362,10 @@ fun GameBoosterPage(
             }
         }
 
+        item(key = "frame_gen") {
+            GameFrameGenCard(fps, color, contentColor)
+        }
+
         item(key = "resolution") {
             MenuSliderLayout(
                 modifier = Modifier.fillMaxWidth(),
@@ -414,6 +421,71 @@ fun GameBoosterPage(
                     .padding(horizontal = 6.dp)
                     .alpha(0.75f),
                 text = stringResource(R.string.booster_next_start),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+/** Off, light or smooth, and what comes of it */
+@Composable
+private fun GameFrameGenCard(fps: () -> Int, color: Color, contentColor: Color) {
+    val mode = GameSettings.frameGen.state
+    val currentFps by rememberUpdatedState(fps)
+    //pictures the screen can show, and pictures shown in the last second
+    val state by produceState(0 to 0, mode) {
+        if (mode == FrameGenMode.OFF) return@produceState
+        var last = ZLBridge.getShownFrames()
+        while (true) {
+            delay(1000)
+            val shown = ZLBridge.getShownFrames()
+            value = ZLBridge.getFrameGenRate() to shown - last
+            last = shown
+        }
+    }
+    val shape = MaterialTheme.shapes.large
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassTileRim(shape),
+        shape = shape,
+        color = color,
+        contentColor = contentColor
+    ) {
+        Column(
+            modifier = Modifier.padding(all = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(text = stringResource(R.string.frame_gen_title), style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FrameGenMode.entries.forEach { entry ->
+                    LimitChip(
+                        modifier = Modifier.weight(1f),
+                        text = stringResource(entry.nameRes),
+                        selected = mode == entry,
+                        onClick = { GameSettings.frameGen.save(entry) }
+                    )
+                }
+            }
+            val factor = GameSettings.frameGenFactor.state
+            if (mode != FrameGenMode.OFF) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FrameGenFactor.entries.forEach { entry ->
+                    LimitChip(
+                        modifier = Modifier.weight(1f),
+                        text = entry.label,
+                        selected = factor == entry,
+                        onClick = { GameSettings.frameGenFactor.save(entry) }
+                    )
+                }
+            }
+            val (rate, shown) = state
+            Text(
+                modifier = Modifier.alpha(0.85f),
+                text = when {
+                    mode == FrameGenMode.OFF -> stringResource(R.string.frame_gen_summary)
+                    rate > 0 -> stringResource(R.string.frame_gen_running, currentFps(), shown, factor.drawn(rate))
+                    else -> stringResource(R.string.frame_gen_not_running)
+                },
                 style = MaterialTheme.typography.labelSmall
             )
         }
@@ -480,7 +552,11 @@ private fun FrameStatsCard(
             if (limit.hold != FrameHold.NONE) {
                 Text(
                     text = stringResource(
-                        if (limit.hold == FrameHold.HEAT) R.string.booster_hold_heat else R.string.booster_hold_battery,
+                        when (limit.hold) {
+                            FrameHold.HEAT -> R.string.booster_hold_heat
+                            FrameHold.BATTERY -> R.string.booster_hold_battery
+                            else -> R.string.booster_hold_frame_gen
+                        },
                         limit.fps
                     ),
                     style = MaterialTheme.typography.labelSmall,

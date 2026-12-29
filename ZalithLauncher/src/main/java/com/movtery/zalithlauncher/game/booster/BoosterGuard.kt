@@ -30,6 +30,7 @@ import android.os.SystemClock
 import com.movtery.zalithlauncher.bridge.ZLBridge
 import com.movtery.zalithlauncher.setting.GameSettings
 import com.movtery.zalithlauncher.setting.RendererSettings
+import com.movtery.zalithlauncher.setting.enums.FrameGenMode
 import com.movtery.zalithlauncher.utils.logging.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +81,7 @@ fun readDeviceStatus(context: Context): DeviceStatus {
 }
 
 /** Why a game draws fewer frames than it was allowed to */
-enum class FrameHold { NONE, HEAT, BATTERY }
+enum class FrameHold { NONE, HEAT, BATTERY, FRAME_GEN }
 
 /** @param fps the limit in force, 0 for none */
 data class FrameLimit(val fps: Int = 0, val hold: FrameHold = FrameHold.NONE)
@@ -140,8 +141,8 @@ private fun thermalHeadroom(context: Context): Float? =
     else runCatching { context.getSystemService(PowerManager::class.java)?.getThermalHeadroom(60) }.getOrNull()
 
 /** The lowest limit wins */
-internal fun combineLimits(chosen: Int, heat: Int, battery: Int): FrameLimit =
-    listOf(FrameLimit(chosen), FrameLimit(heat, FrameHold.HEAT), FrameLimit(battery, FrameHold.BATTERY))
+internal fun combineLimits(chosen: Int, heat: Int, battery: Int, frameGen: Int = 0): FrameLimit =
+    listOf(FrameLimit(chosen), FrameLimit(heat, FrameHold.HEAT), FrameLimit(battery, FrameHold.BATTERY), FrameLimit(frameGen, FrameHold.FRAME_GEN))
         .filter { it.fps > 0 }
         .minByOrNull { it.fps } ?: FrameLimit()
 
@@ -177,12 +178,15 @@ object BoosterGuard {
     private val batteryTrend = BatteryTrend()
     private val heatTrend = HeatTrend()
 
-    fun start(context: Context, scope: CoroutineScope) {
+    /** @param gameName of the running game, null as long as there is none */
+    fun start(context: Context, scope: CoroutineScope, gameName: () -> String?) {
         if (running) return
         running = true
         val app = context.applicationContext
         scope.launch(Dispatchers.Default) {
             var cleaned = SystemClock.elapsedRealtime()
+            var diary: GameDiary? = null
+            var noted = cleaned
             while (isActive) {
                 runCatching {
                     val status = readDeviceStatus(app)
@@ -193,6 +197,10 @@ object BoosterGuard {
                     }
                     apply()
                     foresee(app, status)
+                    if (diary == null) diary = gameName()?.let(::GameDiary)
+                    val now = SystemClock.elapsedRealtime()
+                    diary?.note(now - noted, if (away || !isInWorld()) null else readFrameStats(), status)?.let(LastGameStore::write)
+                    noted = now
                     if (GameSettings.boosterAutoClean.getValue() &&
                         SystemClock.elapsedRealtime() - cleaned > CLEAN_PAUSE_MS && isMemoryShort(app)
                     ) {
@@ -242,14 +250,18 @@ object BoosterGuard {
     /** To be called whenever one of the settings has changed */
     @Synchronized
     fun apply() {
+        val factor = GameSettings.frameGenFactor.getValue()
         val limit = combineLimits(
             chosen = RendererSettings.frameLimit.getValue(),
             heat = if (GameSettings.boosterCooling.getValue()) heat else 0,
-            battery = if (GameSettings.boosterBattery.getValue()) battery else 0
+            battery = if (GameSettings.boosterBattery.getValue()) battery else 0,
+            //frame_limit.c sees to that itself, here it only has to be known
+            frameGen = factor.drawn(ZLBridge.getFrameGenRate().coerceAtLeast(0))
         )
         if (limit != _limit.value) Logger.info(TAG, "Frame limit: $limit")
         _limit.value = limit
         val rests = away && GameSettings.boosterRest.getValue()
+        ZLBridge.setFrameGen(if (rests || testing) FrameGenMode.OFF.ordinal else GameSettings.frameGen.getValue().ordinal, factor.percent)
         ZLBridge.setFrameLimit(if (rests) AWAY_FPS else if (testing) 0 else limit.fps)
     }
 }

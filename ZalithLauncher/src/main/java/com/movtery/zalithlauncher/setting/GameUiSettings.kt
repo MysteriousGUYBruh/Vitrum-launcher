@@ -21,6 +21,9 @@ package com.movtery.zalithlauncher.setting
 import androidx.compose.ui.geometry.Offset
 import com.movtery.layer_controller.utils.snap.SnapMode
 import com.movtery.zalithlauncher.setting.enums.FpsDisplayMode
+import com.movtery.zalithlauncher.setting.enums.HudItem
+import com.movtery.zalithlauncher.setting.enums.HudMode
+import com.movtery.zalithlauncher.setting.enums.HudPlace
 import com.movtery.zalithlauncher.ui.control.HotbarRule
 
 object GameUiSettings : SettingsRegistry() {
@@ -38,6 +41,14 @@ object GameUiSettings : SettingsRegistry() {
      * 在游戏菜单悬浮窗上显示内存
      */
     val showMemory = boolSetting("showMemory", false)
+
+    /** The usual FPS and memory in the menu button, or a bar with details about game and phone */
+    val hudMode = enumSetting("hudMode", HudMode.NORMAL)
+
+    /** Names of the [HudItem]s in that bar */
+    val hudItems = stringListSetting("hudItems", HudItem.entries.map { it.name })
+    val hudPlace = enumSetting("hudPlace", HudPlace.CENTER)
+    val hudOpacity = intSetting("hudOpacity", 55, 0..100)
 
     /**
      * 在游戏画面上展示菜单悬浮窗

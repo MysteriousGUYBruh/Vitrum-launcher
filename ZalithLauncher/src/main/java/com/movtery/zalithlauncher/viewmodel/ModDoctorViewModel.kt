@@ -121,7 +121,7 @@ class ModDoctorViewModel : ViewModel() {
         if (state != ModDoctorState.Hidden) return
         val play = PlayRequest(version, quickPlay, checked = true)
         val setup = ModCheck.setupOf(version)
-        if (!GameSettings.modCheckOnLaunch.getValue() || setup == null || setup.accepts.isEmpty()) {
+        if (!GameSettings.modCheck.getValue() || setup == null || setup.accepts.isEmpty()) {
             _plays.trySend(play)
             return
         }

@@ -56,6 +56,17 @@ Measured with Minecraft 1.20.1 on a 2-core PC without a graphics chip, limited t
 | Slowest frame | 83 ms | 30 ms |
 | Frames over 50 ms in 85 s | 25 | 0 |
 
+**Frame generation**
+- Shows generated pictures between the frames of the game, for example 60 on the screen with 30 drawn. No mod needed, so it works with vanilla and every loader. Off by default, in Settings → Booster and in the in-game menu. The idea comes from [Mine Frame Gen](https://modrinth.com/project/rGvQvLJm), the code is Vitrum's own.
+- *Light* blends two frames, which costs little and leaves a shadow behind fast movement. *Smooth* looks for where each part of the picture has moved to and shifts it halfway, so the picture stays sharp and the hotbar stands still. It needs more of the graphics chip.
+- The multiplier is *1.5×*, *2×*, *3×* or *Auto*. On a 60 Hz screen the first three make 60 out of 40, 30 or 20 drawn frames. The game draws no more than that, so the pace is even and the phone stays cooler. *Auto* draws up to half and fills up the screen with up to four pictures for each frame.
+- The controls react a little later, least with 1.5× and most with 3×. It is worth it below about 45 FPS, not above.
+- Needs a renderer that draws with OpenGL ES through EGL, like MobileGlues, and Minecraft older than 26.3. Vulkan mods and Zink through OSMesa are not supported. Where it cannot work, the game is presented as usual.
+
+**In-game display**
+- *Normal* shows FPS and memory in the menu button. *Advanced* is a bar with GPU model, renderer, CPU and GPU usage, power, frame rate, frame graph, memory, CPU temperature and battery. Each of them can be switched off, and the bar can be moved and made more or less transparent, in Settings → Launcher below the interface style. Touches go through it.
+- CPU usage is that of the game. Many phones do not let apps read GPU usage or CPU temperature, the settings say so.
+
 **Performance mods**
 - One tap in Settings → Booster adds what exists on Modrinth for the chosen version: Sodium or Embeddium, ImmediatelyFast, Entity Culling, More Culling, FerriteCore and Lithium, with everything they need. A launcher cannot change how the game talks to OpenGL or Vulkan, these mods can: in the same test they cut the draw calls from about 64 to 14 per frame.
 - Mods that are there already stay as they are, a second renderer is never added, and a new mod that would keep the game from starting is taken out again.
@@ -71,9 +82,11 @@ Measured with Minecraft 1.20.1 on a 2-core PC without a graphics chip, limited t
 - The *speed test* measures the modes one after the other in the player's own world and recommends one, or says that the processor is the limit.
 - A mode can belong to a single version. The shared one comes back afterwards.
 - How long the battery lasts at the current pace, when the phone gets hot, and a warning before it does.
+- *Last game*: average and 1% low FPS, battery used and highest temperature of the latest game, to see what a changed setting did.
 
 **Mod check, crash helper and bad mod finder**
-- Before the game starts, the mods are read and compared: missing or outdated dependencies, mods for another loader or Minecraft version, doubled mods, mods that exclude each other. What was read is remembered, so this takes no time when nothing has changed. Can be turned off in Settings → Game.
+- Off by default, in Settings → Launcher. Leave it off with Sinytra Connector or Kilt, where mods for another loader or version are there on purpose. Without it the launcher neither checks the mods nor offers to look for a bad one, and the crash page still explains what happened.
+- Before the game starts, the mods are read and compared: missing or outdated dependencies, mods for another loader or Minecraft version, doubled mods, mods that exclude each other. What was read is remembered, so this takes no time when nothing has changed.
 - *Fix it for me* gets the right files from Modrinth. A file is only installed if its hash is right and it really is the mod that was asked for. Replaced mods are turned off, not deleted.
 - After a crash, the log and the crash report are read, and the page says in plain words what happened, with a button for the fix: missing mods, memory, Java version, broken files, renderer, or the mod whose code was running.
 - The bad mod finder does what is otherwise done by hand: it starts the game with half of the mods until the broken one is left, keeps mods together with what they need, and turns everything back on afterwards. Worlds are moved out of the way while it runs, because a world loses what came from a mod if it is opened without it.
@@ -81,7 +94,7 @@ Measured with Minecraft 1.20.1 on a 2-core PC without a graphics chip, limited t
 
 **Videos**
 - A page of its own in Settings → Videos and a tab in the in-game menu, for YouTube.
-- Minecraft by default, in topics: horror mods, SMP movies, hardcore, mods and builds, from channels that make them all the time. Everything else can be searched for, or opened by its link.
+- Minecraft by default, in topics: movies, hardcore, mods and builds, from channels that make them all the time. Everything else can be searched for, or opened by its link.
 - Videos play in YouTube's official embedded player, ads included, with its own controls and full screen in the launcher. Above the game they have a movable window in two sizes. The picture stays visible while a video plays, and it pauses when leaving, as YouTube requires. Not affiliated with YouTube.
 - The lists need a free [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com) key, built in or entered on the page. A topic is kept for twelve hours, so it costs next to nothing.
 

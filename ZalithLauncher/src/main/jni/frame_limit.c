@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #include "environ/environ.h"
+#include "frame_gen.h"
 
 static int64_t sNext = 0;
 static int64_t sSlept = 0; // By the limiter, since the last frame
@@ -70,6 +71,11 @@ void frameLimitWait(void) {
     recordLoad(now);
 
     int64_t frame = atomic_load_explicit(&pojav_environ->frameLimitNs, memory_order_relaxed);
+    int64_t tick, period;
+    bool generating = frameGenPhase(&tick, &period);
+    // The rest is generated, so the game does not have to draw more
+    int factor = frameGenLeastFactor();
+    if (generating && frame < period * factor / 100) frame = period * factor / 100;
     if (frame <= 0) {
         sNext = 0;
         return;
@@ -81,6 +87,13 @@ void frameLimitWait(void) {
         sNext = now;
         return;
     }
+    if (generating) {
+        // Slowly towards the middle between two refreshes, where a little jitter does not move a frame to another one.
+        // Every second frame is half a refresh away from that at 1.5, so there it is a quarter for all of them
+        int64_t grid = factor % 100 == 0 ? period : period / 2, off = (sNext - tick) % grid, most = frame / 50;
+        off = (off < 0 ? off + grid : off) - grid / 2;
+        sNext -= off > most ? most : off < -most ? -most : off;
+    }
     ts.tv_sec = sNext / 1000000000LL;
     ts.tv_nsec = sNext % 1000000000LL;
     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) != 0);
@@ -91,6 +104,24 @@ JNIEXPORT void JNICALL
 Java_com_movtery_zalithlauncher_bridge_ZLBridge_setFrameLimit(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jclass clazz, jint fps) {
     int64_t frame = fps > 0 ? 1000000000LL / fps : 0;
     atomic_store_explicit(&pojav_environ->frameLimitNs, frame, memory_order_relaxed);
+}
+
+JNIEXPORT void JNICALL
+Java_com_movtery_zalithlauncher_bridge_ZLBridge_setFrameGen(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jclass clazz, jint mode, jint factor) {
+    atomic_store_explicit(&pojav_environ->frameGenFactor, factor, memory_order_relaxed);
+    atomic_store_explicit(&pojav_environ->frameGenMode, mode, memory_order_relaxed);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_movtery_zalithlauncher_bridge_ZLBridge_getFrameGenRate(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jclass clazz) {
+    int64_t tick, period;
+    if (frameGenPhase(&tick, &period)) return (jint) ((1000000000LL + period / 2) / period);
+    return atomic_load_explicit(&pojav_environ->frameGenState, memory_order_relaxed) < 0 ? -1 : 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_movtery_zalithlauncher_bridge_ZLBridge_getShownFrames(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jclass clazz) {
+    return (jint) atomic_load_explicit(&pojav_environ->shownFrames, memory_order_relaxed);
 }
 
 // Copies the times of the latest frames in microseconds, in no particular order. Returns how many
