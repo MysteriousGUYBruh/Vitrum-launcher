@@ -1,0 +1,3063 @@
+diff --git a/README.md b/README.md
+index fac274d..114db73 100644
+--- a/README.md
++++ b/README.md
+@@ -56,6 +56,17 @@ Measured with Minecraft 1.20.1 on a 2-core PC without a graphics chip, limited t
+ | Slowest frame | 83 ms | 30 ms |
+ | Frames over 50 ms in 85 s | 25 | 0 |
+ 
++**Frame generation**
++- Shows generated pictures between the frames of the game, for example 60 on the screen with 30 drawn. No mod needed, so it works with vanilla and every loader. Off by default, in Settings → Booster and in the in-game menu. The idea comes from [Mine Frame Gen](https://modrinth.com/project/rGvQvLJm), the code is Vitrum's own.
++- *Light* blends two frames, which costs little and leaves a shadow behind fast movement. *Smooth* looks for where each part of the picture has moved to and shifts it halfway, so the picture stays sharp and the hotbar stands still. It needs more of the graphics chip.
++- The multiplier is *1.5×*, *2×*, *3×* or *Auto*. On a 60 Hz screen the first three make 60 out of 40, 30 or 20 drawn frames. The game draws no more than that, so the pace is even and the phone stays cooler. *Auto* draws up to half and fills up the screen with up to four pictures for each frame.
++- The controls react a little later, least with 1.5× and most with 3×. It is worth it below about 45 FPS, not above.
++- Needs a renderer that draws with OpenGL ES through EGL, like MobileGlues, and Minecraft older than 26.3. Vulkan mods and Zink through OSMesa are not supported. Where it cannot work, the game is presented as usual.
++
++**In-game display**
++- *Normal* shows FPS and memory in the menu button. *Advanced* is a bar with GPU model, renderer, CPU and GPU usage, power, frame rate, frame graph, memory, CPU temperature and battery. Each of them can be switched off, and the bar can be moved and made more or less transparent, in Settings → Launcher below the interface style. Touches go through it.
++- CPU usage is that of the game. Many phones do not let apps read GPU usage or CPU temperature, the settings say so.
++
+ **Performance mods**
+ - One tap in Settings → Booster adds what exists on Modrinth for the chosen version: Sodium or Embeddium, ImmediatelyFast, Entity Culling, More Culling, FerriteCore and Lithium, with everything they need. A launcher cannot change how the game talks to OpenGL or Vulkan, these mods can: in the same test they cut the draw calls from about 64 to 14 per frame.
+ - Mods that are there already stay as they are, a second renderer is never added, and a new mod that would keep the game from starting is taken out again.
+@@ -71,9 +82,11 @@ Measured with Minecraft 1.20.1 on a 2-core PC without a graphics chip, limited t
+ - The *speed test* measures the modes one after the other in the player's own world and recommends one, or says that the processor is the limit.
+ - A mode can belong to a single version. The shared one comes back afterwards.
+ - How long the battery lasts at the current pace, when the phone gets hot, and a warning before it does.
++- *Last game*: average and 1% low FPS, battery used and highest temperature of the latest game, to see what a changed setting did.
+ 
+ **Mod check, crash helper and bad mod finder**
+-- Before the game starts, the mods are read and compared: missing or outdated dependencies, mods for another loader or Minecraft version, doubled mods, mods that exclude each other. What was read is remembered, so this takes no time when nothing has changed. Can be turned off in Settings → Game.
++- Off by default, in Settings → Launcher. Leave it off with Sinytra Connector or Kilt, where mods for another loader or version are there on purpose. Without it the launcher neither checks the mods nor offers to look for a bad one, and the crash page still explains what happened.
++- Before the game starts, the mods are read and compared: missing or outdated dependencies, mods for another loader or Minecraft version, doubled mods, mods that exclude each other. What was read is remembered, so this takes no time when nothing has changed.
+ - *Fix it for me* gets the right files from Modrinth. A file is only installed if its hash is right and it really is the mod that was asked for. Replaced mods are turned off, not deleted.
+ - After a crash, the log and the crash report are read, and the page says in plain words what happened, with a button for the fix: missing mods, memory, Java version, broken files, renderer, or the mod whose code was running.
+ - The bad mod finder does what is otherwise done by hand: it starts the game with half of the mods until the broken one is left, keeps mods together with what they need, and turns everything back on afterwards. Worlds are moved out of the way while it runs, because a world loses what came from a mod if it is opened without it.
+@@ -81,7 +94,7 @@ Measured with Minecraft 1.20.1 on a 2-core PC without a graphics chip, limited t
+ 
+ **Videos**
+ - A page of its own in Settings → Videos and a tab in the in-game menu, for YouTube.
+-- Minecraft by default, in topics: horror mods, SMP movies, hardcore, mods and builds, from channels that make them all the time. Everything else can be searched for, or opened by its link.
++- Minecraft by default, in topics: movies, hardcore, mods and builds, from channels that make them all the time. Everything else can be searched for, or opened by its link.
+ - Videos play in YouTube's official embedded player, ads included, with its own controls and full screen in the launcher. Above the game they have a movable window in two sizes. The picture stays visible while a video plays, and it pauses when leaving, as YouTube requires. Not affiliated with YouTube.
+ - The lists need a free [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com) key, built in or entered on the page. A topic is kept for twelve hours, so it costs next to nothing.
+ 
+diff --git a/ZalithLauncher/gradle.properties b/ZalithLauncher/gradle.properties
+index d214e51..5dd55de 100644
+--- a/ZalithLauncher/gradle.properties
++++ b/ZalithLauncher/gradle.properties
+@@ -15,9 +15,9 @@ default_store_password=vh#nn%N(#eNjwfA78-77s6&f-cdd(@-7eana-e%!nhj%))!@c
+ default_key_password=sfv72ghSSNQaadf99-Q69!2
+ 
+ # launcher version
+-launcher_version_code=201200
++launcher_version_code=201300
+ # upstream base: 2.9.3 (the version code stays on the upstream scale)
+-launcher_version_name=0.12.0-alpha
++launcher_version_name=0.13.0-alpha
+ 
+ # 协议文件私有库固定 commit
+ # 更新协议文本后，与本模块 legal-docs.sha256 校验清单一并更新
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/bridge/ZLBridge.java b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/bridge/ZLBridge.java
+index ed4f2d8..a1ee917 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/bridge/ZLBridge.java
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/bridge/ZLBridge.java
+@@ -71,6 +71,12 @@ public final class ZLBridge {
+     @Keep public static native void releaseBridgeWindow();
+     /** Limits every renderer to the given frame rate, 0 removes the limit */
+     @Keep public static native void setFrameLimit(int fps);
++    // Pictures between the frames of the game: 0 for none, 1 light, 2 smooth. Factor: pictures for 100 frames, 0 to fill up the screen
++    @Keep public static native void setFrameGen(int mode, int factor);
++    // Pictures a second that the screen can show while it runs, 0 while it is off, -1 if the renderer does not allow it
++    @Keep public static native int getFrameGenRate();
++    // Pictures presented so far while frames are generated
++    @Keep public static native int getShownFrames();
+     /** Fills in the times of the latest frames in microseconds and returns how many there are */
+     @Keep public static native int getFrameTimes(int[] outTimes);
+     /** The thread that presents the frames, 0 before the first one */
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/BoosterGuard.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/BoosterGuard.kt
+index 233e8fe..59813d7 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/BoosterGuard.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/BoosterGuard.kt
+@@ -30,6 +30,7 @@ import android.os.SystemClock
+ import com.movtery.zalithlauncher.bridge.ZLBridge
+ import com.movtery.zalithlauncher.setting.GameSettings
+ import com.movtery.zalithlauncher.setting.RendererSettings
++import com.movtery.zalithlauncher.setting.enums.FrameGenMode
+ import com.movtery.zalithlauncher.utils.logging.Logger
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+@@ -80,7 +81,7 @@ fun readDeviceStatus(context: Context): DeviceStatus {
+ }
+ 
+ /** Why a game draws fewer frames than it was allowed to */
+-enum class FrameHold { NONE, HEAT, BATTERY }
++enum class FrameHold { NONE, HEAT, BATTERY, FRAME_GEN }
+ 
+ /** @param fps the limit in force, 0 for none */
+ data class FrameLimit(val fps: Int = 0, val hold: FrameHold = FrameHold.NONE)
+@@ -140,8 +141,8 @@ private fun thermalHeadroom(context: Context): Float? =
+     else runCatching { context.getSystemService(PowerManager::class.java)?.getThermalHeadroom(60) }.getOrNull()
+ 
+ /** The lowest limit wins */
+-internal fun combineLimits(chosen: Int, heat: Int, battery: Int): FrameLimit =
+-    listOf(FrameLimit(chosen), FrameLimit(heat, FrameHold.HEAT), FrameLimit(battery, FrameHold.BATTERY))
++internal fun combineLimits(chosen: Int, heat: Int, battery: Int, frameGen: Int = 0): FrameLimit =
++    listOf(FrameLimit(chosen), FrameLimit(heat, FrameHold.HEAT), FrameLimit(battery, FrameHold.BATTERY), FrameLimit(frameGen, FrameHold.FRAME_GEN))
+         .filter { it.fps > 0 }
+         .minByOrNull { it.fps } ?: FrameLimit()
+ 
+@@ -177,12 +178,15 @@ object BoosterGuard {
+     private val batteryTrend = BatteryTrend()
+     private val heatTrend = HeatTrend()
+ 
+-    fun start(context: Context, scope: CoroutineScope) {
++    /** @param gameName of the running game, null as long as there is none */
++    fun start(context: Context, scope: CoroutineScope, gameName: () -> String?) {
+         if (running) return
+         running = true
+         val app = context.applicationContext
+         scope.launch(Dispatchers.Default) {
+             var cleaned = SystemClock.elapsedRealtime()
++            var diary: GameDiary? = null
++            var noted = cleaned
+             while (isActive) {
+                 runCatching {
+                     val status = readDeviceStatus(app)
+@@ -193,6 +197,10 @@ object BoosterGuard {
+                     }
+                     apply()
+                     foresee(app, status)
++                    if (diary == null) diary = gameName()?.let(::GameDiary)
++                    val now = SystemClock.elapsedRealtime()
++                    diary?.note(now - noted, if (away || !isInWorld()) null else readFrameStats(), status)?.let(LastGameStore::write)
++                    noted = now
+                     if (GameSettings.boosterAutoClean.getValue() &&
+                         SystemClock.elapsedRealtime() - cleaned > CLEAN_PAUSE_MS && isMemoryShort(app)
+                     ) {
+@@ -242,14 +250,18 @@ object BoosterGuard {
+     /** To be called whenever one of the settings has changed */
+     @Synchronized
+     fun apply() {
++        val factor = GameSettings.frameGenFactor.getValue()
+         val limit = combineLimits(
+             chosen = RendererSettings.frameLimit.getValue(),
+             heat = if (GameSettings.boosterCooling.getValue()) heat else 0,
+-            battery = if (GameSettings.boosterBattery.getValue()) battery else 0
++            battery = if (GameSettings.boosterBattery.getValue()) battery else 0,
++            //frame_limit.c sees to that itself, here it only has to be known
++            frameGen = factor.drawn(ZLBridge.getFrameGenRate().coerceAtLeast(0))
+         )
+         if (limit != _limit.value) Logger.info(TAG, "Frame limit: $limit")
+         _limit.value = limit
+         val rests = away && GameSettings.boosterRest.getValue()
++        ZLBridge.setFrameGen(if (rests || testing) FrameGenMode.OFF.ordinal else GameSettings.frameGen.getValue().ordinal, factor.percent)
+         ZLBridge.setFrameLimit(if (rests) AWAY_FPS else if (testing) 0 else limit.fps)
+     }
+ }
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/HudReadings.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/HudReadings.kt
+new file mode 100644
+index 0000000..9a2150f
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/HudReadings.kt
+@@ -0,0 +1,129 @@
++/*
++ * Zalith Launcher 2
++ * Copyright (C) 2025-2026 MovTery <movtery228@qq.com> and contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
++ */
++
++package com.movtery.zalithlauncher.game.booster
++
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.os.BatteryManager
++import android.os.Process
++import android.os.SystemClock
++import com.movtery.zalithlauncher.bridge.ZLBridge
++import com.movtery.zalithlauncher.utils.graphicsChipName
++import com.movtery.zalithlauncher.utils.platform.getTotalMemory
++import com.movtery.zalithlauncher.utils.platform.getUsedMemory
++import java.io.File
++import kotlin.math.absoluteValue
++import kotlin.math.roundToInt
++
++/** Null wherever the phone does not tell */
++data class HudReadings(
++    val gpuModel: String? = null,
++    val cpuPercent: Int? = null,
++    val gpuPercent: Int? = null,
++    val watts: Float? = null,
++    val usedMemory: Long = 0,
++    val totalMemory: Long = 0,
++    val cpuCelsius: Int? = null,
++    val battery: DeviceStatus? = null,
++    /** Pictures a second including generated ones, 0 without frame generation */
++    val shownFps: Int = 0
++)
++
++/** How busy the graphics chip is. Every maker has its own place for it, and many phones keep it from apps */
++private val GpuUsageFiles = listOf(
++    "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
++    "/sys/class/kgsl/kgsl-3d0/gpubusy",
++    "/sys/kernel/gpu/gpu_busy",
++    "/sys/kernel/ged/hal/gpu_utilization",
++    "/sys/class/misc/mali0/device/utilization",
++    "/sys/class/devfreq/gpufreq/mali_ondemand/utilisation"
++)
++
++/** "37 %", "37 0 63", or "busy total" in cycles */
++internal fun parseGpuUsage(file: String, text: String): Int? {
++    val numbers = Regex("\\d+").findAll(text).mapNotNull { it.value.toLongOrNull() }.toList()
++    val percent = if (file.endsWith("/gpubusy")) {
++        val (busy, total) = numbers.takeIf { it.size >= 2 } ?: return null
++        if (total == 0L) 0L else busy * 100 / total
++    } else numbers.firstOrNull()
++    return percent?.takeIf { it in 0..100 }?.toInt()
++}
++
++/** Thousandths of a degree on most phones, degrees on others */
++internal fun parseCelsius(text: String): Int? =
++    text.trim().toIntOrNull()?.let { if (it.absoluteValue >= 1000) it / 1000 else it }?.takeIf { it in 10..130 }
++
++/** Android asks for microamperes, but some phones answer in milliamperes. Those that charge say nothing about the game */
++internal fun wattsOf(current: Int, millivolts: Int, charging: Boolean): Float? {
++    if (charging || current == 0 || current == Int.MIN_VALUE || millivolts <= 0) return null
++    val amperes = current.toDouble().absoluteValue / if (current.absoluteValue < 20_000) 1_000 else 1_000_000
++    return (amperes * millivolts / 1_000).toFloat().takeIf { it < 40 }
++}
++
++private fun readOrNull(file: File): String? = runCatching { file.readText() }.getOrNull()
++
++/** To be used by one thread that is not the main thread */
++class HudReader(context: Context) {
++    private val app = context.applicationContext
++    private val batteryManager = app.getSystemService(BatteryManager::class.java)
++    private val gpuModel by lazy { graphicsChipName() }
++
++    private val gpuUsageFile by lazy {
++        GpuUsageFiles.firstOrNull { path -> readOrNull(File(path))?.let { parseGpuUsage(path, it) } != null }
++    }
++    private val cpuHeatFiles by lazy {
++        File("/sys/class/thermal").listFiles { file -> file.name.startsWith("thermal_zone") }.orEmpty()
++            .filter { zone -> readOrNull(File(zone, "type"))?.contains("cpu", ignoreCase = true) == true }
++            .map { File(it, "temp") }
++            .filter { file -> readOrNull(file)?.let(::parseCelsius) != null }
++    }
++
++    private var lastTime = 0L
++    private var lastCpu = 0L
++    private var lastShown = 0
++
++    fun read(): HudReadings {
++        val now = SystemClock.elapsedRealtime()
++        val cpu = Process.getElapsedCpuTime()
++        val shown = runCatching { ZLBridge.getShownFrames() }.getOrDefault(0)
++        val passed = (now - lastTime).takeIf { lastTime > 0 && it > 0 }
++        val battery = readDeviceStatus(app)
++        val none: BroadcastReceiver? = null
++        val millivolts = app.registerReceiver(none, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
++            ?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
++        return HudReadings(
++            gpuModel = gpuModel,
++            //of this process, which is the game. The rest of the phone is no longer any business of apps
++            cpuPercent = passed?.let { ((cpu - lastCpu) * 100 / it / Runtime.getRuntime().availableProcessors()).toInt().coerceIn(0, 100) },
++            gpuPercent = gpuUsageFile?.let { path -> readOrNull(File(path))?.let { parseGpuUsage(path, it) } },
++            watts = wattsOf(batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0, millivolts, battery.charging),
++            usedMemory = getUsedMemory(app),
++            totalMemory = getTotalMemory(app),
++            cpuCelsius = cpuHeatFiles.mapNotNull { file -> readOrNull(file)?.let(::parseCelsius) }.maxOrNull(),
++            battery = battery,
++            shownFps = passed?.let { ((shown - lastShown) * 1000f / it).roundToInt() } ?: 0
++        ).also {
++            lastTime = now
++            lastCpu = cpu
++            lastShown = shown
++        }
++    }
++}
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/LastGame.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/LastGame.kt
+new file mode 100644
+index 0000000..474b900
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/LastGame.kt
+@@ -0,0 +1,94 @@
++/*
++ * Zalith Launcher 2
++ * Copyright (C) 2025-2026 MovTery <movtery228@qq.com> and contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
++ */
++
++package com.movtery.zalithlauncher.game.booster
++
++import com.movtery.zalithlauncher.path.GLOBAL_JSON
++import com.movtery.zalithlauncher.path.PathManager
++import com.movtery.zalithlauncher.utils.logging.Logger
++import java.io.File
++import kotlin.math.roundToInt
++import kotlinx.serialization.Serializable
++
++private const val TAG = "LastGame"
++
++/** Shorter than that is only a start that went wrong, or a look at the menu */
++private const val WORTH_MS = 60_000L
++
++/** How the latest game went, for the booster page */
++@Serializable
++data class LastGame(
++    val version: String,
++    val playedMs: Long,
++    val averageFps: Int,
++    /** Frame rate that the slowest hundredth of the frames has reached, in the middle of all measurements */
++    val lowFps: Int,
++    /** Percent of the battery, null if it was charging in between */
++    val batteryUsed: Int?,
++    val hottestCelsius: Float?
++)
++
++/** Collects while the player is in a world. The process of a game ends without a word, so every look can be the last one */
++internal class GameDiary(private val version: String) {
++    private var played = 0L
++    private var frames = 0.0
++    private val lows = mutableListOf<Int>()
++    private var firstBattery: Int? = null
++    private var charged = false
++    private var hottest: Float? = null
++
++    /** @param passed time since the last look, in which the game ran like [stats] say */
++    fun note(passed: Long, stats: FrameStats?, status: DeviceStatus): LastGame? {
++        charged = charged || status.charging
++        if (firstBattery == null) firstBattery = status.batteryPercent
++        status.batteryCelsius?.let { hottest = maxOf(hottest ?: it, it) }
++        if (stats != null) {
++            played += passed
++            frames += stats.average * passed / 1000.0
++            lows += stats.low
++        }
++        if (played < WORTH_MS) return null
++        val first = firstBattery
++        val now = status.batteryPercent
++        return LastGame(
++            version = version,
++            playedMs = played,
++            averageFps = (frames * 1000 / played).roundToInt(),
++            lowFps = lows.sorted()[lows.size / 2],
++            batteryUsed = if (charged || first == null || now == null) null else (first - now).coerceAtLeast(0),
++            hottestCelsius = hottest
++        )
++    }
++}
++
++/** Written by the game and read by the launcher, which run in processes of their own */
++object LastGameStore {
++    private val file get() = File(PathManager.DIR_FILES_PRIVATE, "last_game.json")
++
++    fun read(): LastGame? = runCatching {
++        file.takeIf { it.isFile }?.let { GLOBAL_JSON.decodeFromString<LastGame>(it.readText()) }
++    }.onFailure { Logger.warning(TAG, "Failed to read it", it) }.getOrNull()
++
++    fun write(game: LastGame) {
++        runCatching {
++            val part = File(file.path + ".part")
++            part.writeText(GLOBAL_JSON.encodeToString(game))
++            check(part.renameTo(file))
++        }.onFailure { Logger.warning(TAG, "Failed to store it", it) }
++    }
++}
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/LiveTuning.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/LiveTuning.kt
+index ab4f463..b0b6da8 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/LiveTuning.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/game/booster/LiveTuning.kt
+@@ -86,6 +86,9 @@ internal fun judge(results: List<TestResult>): TestReport {
+ /** From sharp to coarse */
+ internal val TestedModes = listOf(BoosterMode.BALANCED, BoosterMode.PERFORMANCE, BoosterMode.POWER_SAVER)
+ 
++/** The game has taken the mouse, so no menu is open */
++internal fun isInWorld() = ZLBridgeStates.cursorMode.value == CURSOR_DISABLED
++
+ /** Decides about the resolution while the game runs, without touching what the player has set */
+ object LiveTuning {
+     private val _percent = MutableStateFlow<Int?>(null)
+@@ -104,7 +107,7 @@ object LiveTuning {
+     @Volatile
+     private var away = false
+ 
+-    private fun inWorld() = !away && ZLBridgeStates.cursorMode.value == CURSOR_DISABLED
++    private fun inWorld() = !away && isInWorld()
+ 
+     fun setAway(away: Boolean) {
+         this.away = away
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/music/VideoTopic.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/music/VideoTopic.kt
+index 1273843..a6195db 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/music/VideoTopic.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/music/VideoTopic.kt
+@@ -46,20 +46,9 @@ enum class VideoTopic(
+ ) {
+     /** A bit of everything */
+     ALL(R.string.video_topic_all),
+-    HORROR(
+-        R.string.video_topic_horror,
+-        listOf(
+-            "UCS3Iac7JbyHzuXmYj34weRw", //Swayle
+-            "UCAb5fqk2815yU_6q-xS80Pw", //ShadowMech
+-            "UC6Wl77tvLJCAZDlzq2CWJhg", //Vivilly
+-            "UCsWwltHud8jAo7txdIOqMSg", //Chiefxd
+-            "UC-gegyNdtUkHX7L4shXAFcA", //Vrumpo
+-            "UCb4GRC2hfjGY19Yq8KMB46Q" //Evident
+-        ),
+-        Regex("horror|scar[yie]|terrif|creep(?!er)|dweller|nightmare|haunt|disturb|curse|fog|fear|evil|parasite", RegexOption.IGNORE_CASE)
+-    ),
++    /** Stories that players tell on their servers */
+     SMP(
+-        R.string.video_topic_smp,
++        R.string.video_topic_movies,
+         listOf(
+             "UCPLMPHT-d8GZOqL_AHJFdQQ", //Parrot
+             "UChsvwjv3ApZNAz3oeiUAWWQ", //JoofyLooby
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/GameSettings.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/GameSettings.kt
+index 85fed87..06ebfb3 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/GameSettings.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/GameSettings.kt
+@@ -19,6 +19,8 @@
+ package com.movtery.zalithlauncher.setting
+ 
+ import com.movtery.zalithlauncher.BuildKeys
++import com.movtery.zalithlauncher.setting.enums.FrameGenFactor
++import com.movtery.zalithlauncher.setting.enums.FrameGenMode
+ import com.movtery.zalithlauncher.setting.enums.PerformanceProfile
+ 
+ object GameSettings : SettingsRegistry() {
+@@ -32,8 +34,8 @@ object GameSettings : SettingsRegistry() {
+      */
+     val skipGameIntegrityCheck = boolSetting("skipGameIntegrityCheck", false)
+ 
+-    /** Looks for mods that cannot run together before every start */
+-    val modCheckOnLaunch = boolSetting("modCheckOnLaunch", true)
++    /** Looks for mods that cannot run together before every start, and offers to find a bad one */
++    val modCheck = boolSetting("modCheck", false)
+ 
+     /**
+      * 版本自定义信息
+@@ -71,6 +73,12 @@ object GameSettings : SettingsRegistry() {
+     /** Starts with turbo mode in a row that ended before the game drew anything */
+     val turboFailedStarts = intSetting("turboFailedStarts", 0, 0..9)
+ 
++    /** Pictures between the frames of the game */
++    val frameGen = enumSetting("frameGen", FrameGenMode.OFF)
++
++    /** How many of them */
++    val frameGenFactor = enumSetting("frameGenFactor", FrameGenFactor.AUTO)
++
+     /**
+      * The player's own values while a booster mode is active, see [com.movtery.zalithlauncher.game.booster.BoosterMode]
+      */
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/GameUiSettings.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/GameUiSettings.kt
+index 012c073..f7766a0 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/GameUiSettings.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/GameUiSettings.kt
+@@ -21,6 +21,9 @@ package com.movtery.zalithlauncher.setting
+ import androidx.compose.ui.geometry.Offset
+ import com.movtery.layer_controller.utils.snap.SnapMode
+ import com.movtery.zalithlauncher.setting.enums.FpsDisplayMode
++import com.movtery.zalithlauncher.setting.enums.HudItem
++import com.movtery.zalithlauncher.setting.enums.HudMode
++import com.movtery.zalithlauncher.setting.enums.HudPlace
+ import com.movtery.zalithlauncher.ui.control.HotbarRule
+ 
+ object GameUiSettings : SettingsRegistry() {
+@@ -39,6 +42,14 @@ object GameUiSettings : SettingsRegistry() {
+      */
+     val showMemory = boolSetting("showMemory", false)
+ 
++    /** The usual FPS and memory in the menu button, or a bar with details about game and phone */
++    val hudMode = enumSetting("hudMode", HudMode.NORMAL)
++
++    /** Names of the [HudItem]s in that bar */
++    val hudItems = stringListSetting("hudItems", HudItem.entries.map { it.name })
++    val hudPlace = enumSetting("hudPlace", HudPlace.CENTER)
++    val hudOpacity = intSetting("hudOpacity", 55, 0..100)
++
+     /**
+      * 在游戏画面上展示菜单悬浮窗
+      */
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/enums/FrameGenMode.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/enums/FrameGenMode.kt
+new file mode 100644
+index 0000000..6466652
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/enums/FrameGenMode.kt
+@@ -0,0 +1,44 @@
++/*
++ * Zalith Launcher 2
++ * Copyright (C) 2025-2026 MovTery <movtery228@qq.com> and contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
++ */
++
++package com.movtery.zalithlauncher.setting.enums
++
++import com.movtery.zalithlauncher.R
++
++/** Pictures between the frames of the game. The order is known to frame_gen.c */
++enum class FrameGenMode(val nameRes: Int) {
++    OFF(R.string.booster_frame_limit_none_short),
++    /** Blends two frames */
++    LIGHT(R.string.frame_gen_light),
++    /** Follows the movement from one frame to the next */
++    SMOOTH(R.string.frame_gen_smooth)
++}
++
++/**
++ * Pictures for each frame of the game
++ * @param percent 0 for as many as the screen can show
++ */
++enum class FrameGenFactor(val percent: Int) {
++    AUTO(0),
++    ONE_AND_A_HALF(150),
++    DOUBLE(200),
++    TRIPLE(300);
++
++    /** What is left for the game to draw on a screen that shows [rate] pictures a second, see frame_limit.c */
++    fun drawn(rate: Int): Int = rate * 100 / (if (percent > 0) percent else 200)
++}
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/enums/HudMode.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/enums/HudMode.kt
+new file mode 100644
+index 0000000..c91c747
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/enums/HudMode.kt
+@@ -0,0 +1,49 @@
++/*
++ * Zalith Launcher 2
++ * Copyright (C) 2025-2026 MovTery <movtery228@qq.com> and contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
++ */
++
++package com.movtery.zalithlauncher.setting.enums
++
++import com.movtery.zalithlauncher.R
++
++/** What the game shows about itself and the phone */
++enum class HudMode(val nameRes: Int) {
++    /** FPS and memory in the floating menu button */
++    NORMAL(R.string.hud_mode_normal),
++    /** A bar with everything that is in [HudItem] */
++    ADVANCED(R.string.hud_mode_advanced)
++}
++
++/** In the order in which they are shown */
++enum class HudItem(val nameRes: Int) {
++    GPU_MODEL(R.string.hud_gpu_model),
++    ENGINE(R.string.hud_engine),
++    CPU_USAGE(R.string.hud_cpu_usage),
++    GPU_USAGE(R.string.hud_gpu_usage),
++    POWER(R.string.hud_power),
++    FRAME_RATE(R.string.hud_frame_rate),
++    FRAME_GRAPH(R.string.hud_frame_graph),
++    MEMORY(R.string.hud_memory),
++    CPU_HEAT(R.string.hud_cpu_heat),
++    BATTERY(R.string.hud_battery)
++}
++
++enum class HudPlace(val nameRes: Int) {
++    LEFT(R.string.hud_place_left),
++    CENTER(R.string.hud_place_center),
++    RIGHT(R.string.hud_place_right)
++}
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/VMActivity.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/VMActivity.kt
+index d52992f..7beb7d9 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/VMActivity.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/activities/VMActivity.kt
+@@ -595,7 +595,9 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+             ).show()
+         }
+ 
+-        BoosterGuard.start(this, lifecycleScope)
++        BoosterGuard.start(this, lifecycleScope) {
++            vmViewModel.currentLayout?.session?.takeIf { it.handler.type == HandlerType.GAME }?.activityTitle
++        }
+         LiveTuning.start(lifecycleScope)
+         if (TurboMode.isOn) DrawingFirst.start(lifecycleScope)
+         lifecycleScope.launch {
+@@ -623,7 +625,9 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
+                 LaunchedEffect(
+                     GameSettings.boosterCooling.state,
+                     GameSettings.boosterBattery.state,
+-                    GameSettings.boosterRest.state
++                    GameSettings.boosterRest.state,
++                    GameSettings.frameGen.state,
++                    GameSettings.frameGenFactor.state
+                 ) {
+                     BoosterGuard.apply()
+                 }
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/BoosterScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/BoosterScreen.kt
+index 3d43692..607c36b 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/BoosterScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/BoosterScreen.kt
+@@ -57,6 +57,8 @@ import com.movtery.zalithlauncher.game.booster.DeviceStatus
+ import com.movtery.zalithlauncher.game.booster.FrameLimits
+ import com.movtery.zalithlauncher.game.booster.applyBoosterMode
+ import com.movtery.zalithlauncher.game.booster.canCloseOtherApps
++import com.movtery.zalithlauncher.game.booster.LastGame
++import com.movtery.zalithlauncher.game.booster.LastGameStore
+ import com.movtery.zalithlauncher.game.booster.cleanMemory
+ import com.movtery.zalithlauncher.game.booster.currentBoosterMode
+ import com.movtery.zalithlauncher.game.booster.readDeviceStatus
+@@ -82,8 +84,10 @@ import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.ListSettin
+ import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SettingsCard
+ import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SettingsCardColumn
+ import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SwitchSettingsCard
++import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
+ 
+ @Composable
+ fun BoosterScreen(
+@@ -91,6 +95,7 @@ fun BoosterScreen(
+     settingsScreenKey: TitledNavKey?,
+     mainScreenKey: TitledNavKey?
+ ) {
++    val lastGame by produceState<LastGame?>(null) { value = withContext(Dispatchers.IO) { LastGameStore.read() } }
+     BaseScreen(
+         Triple(key, mainScreenKey, false),
+         Triple(NormalNavKey.Settings.Booster, settingsScreenKey, false)
+@@ -118,6 +123,14 @@ fun BoosterScreen(
+                 )
+             }
+ 
++            AnimatedItem { ctx ->
++                FrameGenCard(
++                    modifier = Modifier
++                        .fillMaxWidth()
++                        .animated(ctx)
++                )
++            }
++
+             AnimatedItem { ctx ->
+                 PerformanceModsCard(
+                     modifier = Modifier
+@@ -146,6 +159,17 @@ fun BoosterScreen(
+                 }
+             }
+ 
++            lastGame?.let { game ->
++                AnimatedItem { ctx ->
++                    LastGameCard(
++                        modifier = Modifier
++                            .fillMaxWidth()
++                            .animated(ctx),
++                        game = game
++                    )
++                }
++            }
++
+             AnimatedItem { ctx ->
+                 Helpers(
+                     modifier = Modifier
+@@ -331,6 +355,40 @@ private fun DeviceStatusCard(modifier: Modifier = Modifier) {
+     }
+ }
+ 
++/** How the latest game went, so that a change of the settings can be judged */
++@Composable
++private fun LastGameCard(game: LastGame, modifier: Modifier = Modifier) {
++    SettingsCard(modifier = modifier, position = CardPosition.Single) {
++        Column(
++            modifier = Modifier
++                .fillMaxWidth()
++                .padding(all = 16.dp),
++            verticalArrangement = Arrangement.spacedBy(10.dp)
++        ) {
++            val minutes = (game.playedMs / 60_000).toInt()
++            TitleAndSummary(
++                title = stringResource(R.string.last_game_title),
++                summary = stringResource(
++                    R.string.last_game_summary,
++                    game.version,
++                    if (minutes < 60) stringResource(R.string.booster_forecast_minutes, minutes)
++                    else stringResource(R.string.booster_forecast_hours, minutes / 60, minutes % 60)
++                )
++            )
++            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
++                listOf(
++                    R.string.booster_stats_average to "${game.averageFps} FPS",
++                    R.string.booster_stats_low to "${game.lowFps} FPS",
++                    R.string.last_game_battery to (game.batteryUsed?.let { "$it%" } ?: "–"),
++                    R.string.last_game_hottest to (game.hottestCelsius?.let { "%.0f °C".format(it) } ?: "–")
++                ).forEach { (label, value) ->
++                    StatusItem(modifier = Modifier.weight(1f), label = stringResource(label), value = value)
++                }
++            }
++        }
++    }
++}
++
+ @Composable
+ internal fun StatusItem(
+     label: String,
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/FrameGenCard.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/FrameGenCard.kt
+new file mode 100644
+index 0000000..37ac760
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/FrameGenCard.kt
+@@ -0,0 +1,87 @@
++/*
++ * Zalith Launcher 2
++ * Copyright (C) 2025-2026 MovTery <movtery228@qq.com> and contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
++ */
++
++package com.movtery.zalithlauncher.ui.screens.content.settings
++
++import androidx.annotation.StringRes
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import com.movtery.zalithlauncher.R
++import com.movtery.zalithlauncher.setting.GameSettings
++import com.movtery.zalithlauncher.setting.enums.FrameGenFactor
++import com.movtery.zalithlauncher.setting.enums.FrameGenMode
++import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.CardPosition
++import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.ListSettingsCard
++import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SettingsCardColumn
++
++@get:StringRes
++internal val FrameGenMode.summaryRes: Int
++    get() = when (this) {
++        FrameGenMode.OFF -> R.string.frame_gen_off_summary
++        FrameGenMode.LIGHT -> R.string.frame_gen_light_summary
++        FrameGenMode.SMOOTH -> R.string.frame_gen_smooth_summary
++    }
++
++/** Pictures between the frames of the game, drawn by the launcher (frame_gen.c) */
++internal val FrameGenFactor.label: String
++    @Composable get() = when (this) {
++        FrameGenFactor.AUTO -> stringResource(R.string.settings_launcher_mirror_auto)
++        FrameGenFactor.ONE_AND_A_HALF -> "1.5×"
++        FrameGenFactor.DOUBLE -> "2×"
++        FrameGenFactor.TRIPLE -> "3×"
++    }
++
++@get:StringRes
++private val FrameGenFactor.summaryRes: Int
++    get() = when (this) {
++        FrameGenFactor.AUTO -> R.string.frame_gen_factor_auto_summary
++        FrameGenFactor.ONE_AND_A_HALF -> R.string.frame_gen_factor_1_5_summary
++        FrameGenFactor.DOUBLE -> R.string.frame_gen_factor_2_summary
++        FrameGenFactor.TRIPLE -> R.string.frame_gen_factor_3_summary
++    }
++
++@Composable
++internal fun FrameGenCard(modifier: Modifier = Modifier) {
++    val on = GameSettings.frameGen.state != FrameGenMode.OFF
++    SettingsCardColumn(modifier = modifier) {
++        ListSettingsCard(
++            modifier = Modifier.fillMaxWidth(),
++            position = if (on) CardPosition.Top else CardPosition.Single,
++            unit = GameSettings.frameGen,
++            items = FrameGenMode.entries,
++            title = stringResource(R.string.frame_gen_title),
++            summary = stringResource(R.string.frame_gen_summary),
++            getItemText = { stringResource(it.nameRes) },
++            getItemSummary = { Text(text = stringResource(it.summaryRes), style = MaterialTheme.typography.labelSmall) }
++        )
++        if (on) ListSettingsCard(
++            modifier = Modifier.fillMaxWidth(),
++            position = CardPosition.Bottom,
++            unit = GameSettings.frameGenFactor,
++            items = FrameGenFactor.entries,
++            title = stringResource(R.string.frame_gen_factor_title),
++            summary = stringResource(R.string.frame_gen_factor_summary),
++            getItemText = { it.label },
++            getItemSummary = { Text(text = stringResource(it.summaryRes), style = MaterialTheme.typography.labelSmall) }
++        )
++    }
++}
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/GameSettingsScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/GameSettingsScreen.kt
+index 744b094..4a5ea71 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/GameSettingsScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/GameSettingsScreen.kt
+@@ -107,14 +107,6 @@ fun GameSettingsScreen(
+                         summary = stringResource(R.string.settings_game_skip_game_integrity_check_summary)
+                     )
+ 
+-                    SwitchSettingsCard(
+-                        modifier = Modifier.fillMaxWidth(),
+-                        position = CardPosition.Middle,
+-                        unit = GameSettings.modCheckOnLaunch,
+-                        title = stringResource(R.string.settings_game_mod_check_title),
+-                        summary = stringResource(R.string.settings_game_mod_check_summary)
+-                    )
+-
+                     TextInputSettingsCard(
+                         modifier = Modifier.fillMaxWidth(),
+                         position = CardPosition.Bottom,
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/HudSettings.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/HudSettings.kt
+new file mode 100644
+index 0000000..88d8f13
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/HudSettings.kt
+@@ -0,0 +1,174 @@
++/*
++ * Zalith Launcher 2
++ * Copyright (C) 2025-2026 MovTery <movtery228@qq.com> and contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
++ */
++
++package com.movtery.zalithlauncher.ui.screens.content.settings
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.selection.toggleable
++import androidx.compose.material3.Checkbox
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.produceState
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.alpha
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.unit.dp
++import com.movtery.zalithlauncher.R
++import com.movtery.zalithlauncher.game.booster.HudReader
++import com.movtery.zalithlauncher.game.booster.HudReadings
++import com.movtery.zalithlauncher.setting.GameUiSettings
++import com.movtery.zalithlauncher.setting.enums.HudItem
++import com.movtery.zalithlauncher.setting.enums.HudMode
++import com.movtery.zalithlauncher.setting.enums.HudPlace
++import com.movtery.zalithlauncher.setting.unit.floatRange
++import com.movtery.zalithlauncher.ui.components.TitleAndSummary
++import com.movtery.zalithlauncher.ui.screens.content.elements.DisabledAlpha
++import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.CardPosition
++import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.IntSliderSettingsCard
++import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.ListSettingsCard
++import com.movtery.zalithlauncher.ui.screens.content.settings.layouts.SettingsCard
++import com.movtery.zalithlauncher.ui.screens.game.elements.HudBar
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.withContext
++
++/** A smooth game with one slow frame, for the preview */
++private val SampleFrames = IntArray(60) { if (it == 22) 34_000 else 16_200 + it * 7 % 5 * 260 }
++
++/** The display over the game, as further cards of the group about the interface */
++@Composable
++internal fun HudSettings() {
++    ListSettingsCard(
++        modifier = Modifier.fillMaxWidth(),
++        position = CardPosition.Middle,
++        unit = GameUiSettings.hudMode,
++        items = HudMode.entries,
++        title = stringResource(R.string.hud_title),
++        summary = stringResource(R.string.hud_summary),
++        getItemText = { stringResource(it.nameRes) }
++    )
++    if (GameUiSettings.hudMode.state != HudMode.ADVANCED) return
++
++    HudItemsCard(modifier = Modifier.fillMaxWidth())
++    ListSettingsCard(
++        modifier = Modifier.fillMaxWidth(),
++        position = CardPosition.Middle,
++        unit = GameUiSettings.hudPlace,
++        items = HudPlace.entries,
++        title = stringResource(R.string.hud_place),
++        getItemText = { stringResource(it.nameRes) }
++    )
++    IntSliderSettingsCard(
++        modifier = Modifier.fillMaxWidth(),
++        position = CardPosition.Middle,
++        unit = GameUiSettings.hudOpacity,
++        title = stringResource(R.string.hud_opacity),
++        valueRange = GameUiSettings.hudOpacity.floatRange,
++        suffix = "%"
++    )
++}
++
++@Composable
++private fun HudItemsCard(modifier: Modifier = Modifier) {
++    val context = LocalContext.current
++    val readings by produceState<HudReadings?>(null) {
++        val reader = HudReader(context)
++        while (true) {
++            value = withContext(Dispatchers.IO) { reader.read() }
++            delay(1000)
++        }
++    }
++    val chosen = GameUiSettings.hudItems.state
++
++    SettingsCard(modifier = modifier, position = CardPosition.Middle) {
++        Column(
++            modifier = Modifier
++                .fillMaxWidth()
++                .padding(all = 16.dp),
++            verticalArrangement = Arrangement.spacedBy(8.dp)
++        ) {
++            TitleAndSummary(
++                title = stringResource(R.string.hud_items),
++                summary = stringResource(R.string.hud_items_summary)
++            )
++            HudBar(
++                items = HudItem.entries.filter { it.name in chosen },
++                readings = readings ?: HudReadings(),
++                engine = "MobileGlues",
++                fps = 60,
++                frames = SampleFrames,
++                opacity = GameUiSettings.hudOpacity.state / 100f
++            )
++            HudItem.entries.chunked(2).forEach { row ->
++                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                    row.forEach { item ->
++                        HudItemSwitch(
++                            modifier = Modifier.weight(1f),
++                            item = item,
++                            checked = item.name in chosen,
++                            hidden = readings?.hides(item) == true,
++                            onChange = { on ->
++                                GameUiSettings.hudItems.save(if (on) chosen + item.name else chosen - item.name)
++                            }
++                        )
++                    }
++                }
++            }
++        }
++    }
++}
++
++/** Phones decide themselves what they let apps read */
++private fun HudReadings.hides(item: HudItem) = when (item) {
++    HudItem.GPU_USAGE -> gpuPercent == null
++    HudItem.CPU_HEAT -> cpuCelsius == null
++    else -> false
++}
++
++@Composable
++private fun HudItemSwitch(
++    item: HudItem,
++    checked: Boolean,
++    hidden: Boolean,
++    onChange: (Boolean) -> Unit,
++    modifier: Modifier = Modifier
++) {
++    Row(
++        modifier = modifier
++            .alpha(if (hidden) DisabledAlpha else 1f)
++            .toggleable(value = checked && !hidden, enabled = !hidden, role = Role.Checkbox, onValueChange = onChange)
++            .padding(vertical = 4.dp),
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.spacedBy(10.dp)
++    ) {
++        Checkbox(checked = checked && !hidden, enabled = !hidden, onCheckedChange = null)
++        Column {
++            Text(text = stringResource(item.nameRes), style = MaterialTheme.typography.bodyMedium)
++            if (hidden) Text(text = stringResource(R.string.hud_hidden), style = MaterialTheme.typography.labelSmall)
++        }
++    }
++}
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/LauncherSettingsScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/LauncherSettingsScreen.kt
+index 1bce53b..2584aa7 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/LauncherSettingsScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/settings/LauncherSettingsScreen.kt
+@@ -78,6 +78,7 @@ import com.movtery.zalithlauncher.utils.network.cleanApiKey
+ import com.movtery.zalithlauncher.coroutine.Task
+ import com.movtery.zalithlauncher.coroutine.TaskSystem
+ import com.movtery.zalithlauncher.path.PathManager
++import com.movtery.zalithlauncher.setting.GameSettings
+ import com.movtery.zalithlauncher.setting.LauncherSettings
+ import com.movtery.zalithlauncher.setting.enums.AppLanguage
+ import com.movtery.zalithlauncher.setting.enums.BackgroundBlur
+@@ -187,6 +188,8 @@ fun LauncherSettingsScreen(
+                         getItemText = { stringResource(it.textRes) }
+                     )
+ 
++                    HudSettings()
++
+                     //the other style brings its own colors and home screen
+                     val prism = isPrismStyle()
+                     val ownWindowColor = prism && LauncherSettings.prismWindowColor.state != 0
+@@ -415,6 +418,18 @@ fun LauncherSettingsScreen(
+                 }
+             }
+ 
++            AnimatedItem { ctx ->
++                SwitchSettingsCard(
++                    modifier = Modifier
++                        .fillMaxWidth()
++                        .animated(ctx),
++                    position = CardPosition.Single,
++                    unit = GameSettings.modCheck,
++                    title = stringResource(R.string.settings_mod_check_title),
++                    summary = stringResource(R.string.settings_mod_check_summary)
++                )
++            }
++
+             //动画设置板块
+             AnimatedItem { ctx ->
+                 SettingsCardColumn(
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/versions/ModsManagerScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/versions/ModsManagerScreen.kt
+index 4b0d0c6..64e646e 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/versions/ModsManagerScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/content/versions/ModsManagerScreen.kt
+@@ -109,6 +109,7 @@ import com.movtery.zalithlauncher.game.version.mod.update.ModManifest
+ import com.movtery.zalithlauncher.game.version.mod.update.ModUpdater
+ import com.movtery.zalithlauncher.game.version.mod.update.SelectableModManifest
+ import com.movtery.zalithlauncher.game.version.mod.update.toSelectableList
++import com.movtery.zalithlauncher.setting.GameSettings
+ import com.movtery.zalithlauncher.setting.MiscSettings
+ import com.movtery.zalithlauncher.ui.AndroidStringText
+ import com.movtery.zalithlauncher.ui.androidText
+@@ -933,7 +934,7 @@ private fun ModsActionsHeader(
+                         enabled = enabled,
+                     )
+ 
+-                    if (hasModLoader) IconTextButton(
++                    if (hasModLoader && GameSettings.modCheck.state) IconTextButton(
+                         onClick = onCheckMods,
+                         painter = painterResource(R.drawable.ic_build_outlined),
+                         text = stringResource(R.string.mod_check_button),
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/GameScreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/GameScreen.kt
+index 6325622..dc12537 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/GameScreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/GameScreen.kt
+@@ -91,6 +91,7 @@ import com.movtery.zalithlauncher.game.support.touch_controller.touchControllerT
+ import com.movtery.zalithlauncher.game.version.installed.Version
+ import com.movtery.zalithlauncher.setting.ControlSettings
+ import com.movtery.zalithlauncher.setting.GameUiSettings
++import com.movtery.zalithlauncher.setting.enums.HudMode
+ import com.movtery.zalithlauncher.setting.MiscSettings
+ import com.movtery.zalithlauncher.setting.enums.MouseControlMode
+ import com.movtery.zalithlauncher.setting.enums.isLauncherInDarkTheme
+@@ -114,6 +115,8 @@ import com.movtery.zalithlauncher.ui.control.hotbarPercentage
+ import com.movtery.zalithlauncher.ui.control.input.TextInputMode
+ import com.movtery.zalithlauncher.ui.control.mouse.SwitchableMouseLayout
+ import com.movtery.zalithlauncher.ui.screens.game.elements.DraggableGameBall
++import com.movtery.zalithlauncher.ui.screens.game.elements.GameHud
++import com.movtery.zalithlauncher.ui.screens.game.elements.hudPlace
+ import com.movtery.zalithlauncher.ui.screens.game.elements.ForceCloseOperation
+ import com.movtery.zalithlauncher.ui.screens.game.elements.GameMenuSubscreen
+ import com.movtery.zalithlauncher.ui.screens.game.elements.GameMusicBar
+@@ -876,9 +879,20 @@ fun GameScreen(
+                 )
+             }
+         } else {
++            val advancedHud = GameUiSettings.hudMode.state == HudMode.ADVANCED
++            if (advancedHud) {
++                GameHud(
++                    modifier = hudPlace(
++                        place = GameUiSettings.hudPlace.state,
++                        menuButton = GameUiSettings.menuBallPos.state.takeIf { GameUiSettings.showMenuBall.state }
++                    ),
++                    engine = version.rendererInfo?.name
++                )
++            }
++
+             if (GameUiSettings.showMenuBall.state) {
+                 //在这里根据设置决定是否启用帧率捕获协程
+-                val showFps = GameUiSettings.showFPS.state
++                val showFps = GameUiSettings.showFPS.state && !advancedHud
+                 DisposableEffect(showFps) {
+                     if (showFps) viewModel.startFpsCapture()
+                     onDispose {
+@@ -899,7 +913,7 @@ fun GameScreen(
+                     fpsHistory = { viewModel.fpsHistory },
+                     fpsMax = { viewModel.fpsMax },
+                     fpsMin = { viewModel.fpsMin },
+-                    showMemory = GameUiSettings.showMemory.state,
++                    showMemory = GameUiSettings.showMemory.state && !advancedHud,
+                     opened = viewModel.gameMenuState == MenuState.SHOW,
+                     alpha = GameUiSettings.menuBallOpacity.state / 100f,
+                     onClick = {
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/GameMenuPages.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/GameMenuPages.kt
+index fe3a363..37a6d68 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/GameMenuPages.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/GameMenuPages.kt
+@@ -98,6 +98,8 @@ import com.movtery.zalithlauncher.game.booster.readFrameStats
+ import com.movtery.zalithlauncher.game.version.installed.Version
+ import com.movtery.zalithlauncher.setting.GameSettings
+ import com.movtery.zalithlauncher.setting.RendererSettings
++import com.movtery.zalithlauncher.setting.enums.FrameGenFactor
++import com.movtery.zalithlauncher.setting.enums.FrameGenMode
+ import com.movtery.zalithlauncher.setting.enums.ResolutionRule
+ import com.movtery.zalithlauncher.setting.unit.floatRange
+ import com.movtery.zalithlauncher.ui.components.DialogSurface
+@@ -108,6 +110,7 @@ import com.movtery.zalithlauncher.ui.components.glassGel
+ import com.movtery.zalithlauncher.ui.components.lazyScrollWithBar
+ import com.movtery.zalithlauncher.ui.screens.content.elements.DisabledAlpha
+ import com.movtery.zalithlauncher.ui.screens.content.settings.StatusItem
++import com.movtery.zalithlauncher.ui.screens.content.settings.label
+ import com.movtery.zalithlauncher.ui.theme.cardColor
+ import com.movtery.zalithlauncher.ui.theme.glass.LocalOnGlassOverlay
+ import com.movtery.zalithlauncher.ui.theme.glass.glassTileRim
+@@ -359,6 +362,10 @@ fun GameBoosterPage(
+             }
+         }
+ 
++        item(key = "frame_gen") {
++            GameFrameGenCard(fps, color, contentColor)
++        }
++
+         item(key = "resolution") {
+             MenuSliderLayout(
+                 modifier = Modifier.fillMaxWidth(),
+@@ -420,6 +427,71 @@ fun GameBoosterPage(
+     }
+ }
+ 
++/** Off, light or smooth, and what comes of it */
++@Composable
++private fun GameFrameGenCard(fps: () -> Int, color: Color, contentColor: Color) {
++    val mode = GameSettings.frameGen.state
++    val currentFps by rememberUpdatedState(fps)
++    //pictures the screen can show, and pictures shown in the last second
++    val state by produceState(0 to 0, mode) {
++        if (mode == FrameGenMode.OFF) return@produceState
++        var last = ZLBridge.getShownFrames()
++        while (true) {
++            delay(1000)
++            val shown = ZLBridge.getShownFrames()
++            value = ZLBridge.getFrameGenRate() to shown - last
++            last = shown
++        }
++    }
++    val shape = MaterialTheme.shapes.large
++    Surface(
++        modifier = Modifier
++            .fillMaxWidth()
++            .glassTileRim(shape),
++        shape = shape,
++        color = color,
++        contentColor = contentColor
++    ) {
++        Column(
++            modifier = Modifier.padding(all = 10.dp),
++            verticalArrangement = Arrangement.spacedBy(8.dp)
++        ) {
++            Text(text = stringResource(R.string.frame_gen_title), style = MaterialTheme.typography.titleSmall)
++            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
++                FrameGenMode.entries.forEach { entry ->
++                    LimitChip(
++                        modifier = Modifier.weight(1f),
++                        text = stringResource(entry.nameRes),
++                        selected = mode == entry,
++                        onClick = { GameSettings.frameGen.save(entry) }
++                    )
++                }
++            }
++            val factor = GameSettings.frameGenFactor.state
++            if (mode != FrameGenMode.OFF) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
++                FrameGenFactor.entries.forEach { entry ->
++                    LimitChip(
++                        modifier = Modifier.weight(1f),
++                        text = entry.label,
++                        selected = factor == entry,
++                        onClick = { GameSettings.frameGenFactor.save(entry) }
++                    )
++                }
++            }
++            val (rate, shown) = state
++            Text(
++                modifier = Modifier.alpha(0.85f),
++                text = when {
++                    mode == FrameGenMode.OFF -> stringResource(R.string.frame_gen_summary)
++                    rate > 0 -> stringResource(R.string.frame_gen_running, currentFps(), shown, factor.drawn(rate))
++                    else -> stringResource(R.string.frame_gen_not_running)
++                },
++                style = MaterialTheme.typography.labelSmall
++            )
++        }
++    }
++}
++
+ /** How smooth the game really is, and what holds it back */
+ @Composable
+ private fun FrameStatsCard(
+@@ -480,7 +552,11 @@ private fun FrameStatsCard(
+             if (limit.hold != FrameHold.NONE) {
+                 Text(
+                     text = stringResource(
+-                        if (limit.hold == FrameHold.HEAT) R.string.booster_hold_heat else R.string.booster_hold_battery,
++                        when (limit.hold) {
++                            FrameHold.HEAT -> R.string.booster_hold_heat
++                            FrameHold.BATTERY -> R.string.booster_hold_battery
++                            else -> R.string.booster_hold_frame_gen
++                        },
+                         limit.fps
+                     ),
+                     style = MaterialTheme.typography.labelSmall,
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/GameMenuSubscreen.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/GameMenuSubscreen.kt
+index 51fc493..f057ef5 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/GameMenuSubscreen.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/GameMenuSubscreen.kt
+@@ -64,6 +64,7 @@ import com.movtery.zalithlauncher.setting.GameUiSettings
+ import com.movtery.zalithlauncher.setting.MusicSettings
+ import com.movtery.zalithlauncher.setting.RendererSettings
+ import com.movtery.zalithlauncher.setting.enums.FpsDisplayMode
++import com.movtery.zalithlauncher.setting.enums.HudMode
+ import com.movtery.zalithlauncher.setting.enums.GamepadInputMode
+ import com.movtery.zalithlauncher.setting.enums.GestureActionType
+ import com.movtery.zalithlauncher.setting.enums.MouseControlMode
+@@ -270,6 +271,8 @@ private fun GameActionContent(
+ ) {
+     val context = LocalContext.current
+     val listState = rememberLazyListState()
++    //the bar of the advanced display has both already
++    val ballShowsStatus = GameUiSettings.showMenuBall.state && GameUiSettings.hudMode.state == HudMode.NORMAL
+     LazyColumn(
+         modifier = modifier.lazyScrollWithBar(listState),
+         state = listState,
+@@ -362,6 +365,18 @@ private fun GameActionContent(
+                 enabled = GameUiSettings.showMenuBall.state
+             )
+         }
++        item {
++            MenuListLayout(
++                modifier = Modifier.fillMaxWidth(),
++                title = stringResource(R.string.hud_title),
++                items = HudMode.entries,
++                currentItem = GameUiSettings.hudMode.state,
++                onItemChange = { GameUiSettings.hudMode.save(it) },
++                getItemText = { stringResource(it.nameRes) },
++                color = color,
++                contentColor = contentColor
++            )
++        }
+         //帧率显示
+         item {
+             MenuSwitchButton(
+@@ -371,7 +386,7 @@ private fun GameActionContent(
+                 onSwitch = { GameUiSettings.showFPS.save(it) },
+                 color = color,
+                 contentColor = contentColor,
+-                enabled = GameUiSettings.showMenuBall.state
++                enabled = ballShowsStatus
+             )
+         }
+         //帧率显示模式
+@@ -387,7 +402,7 @@ private fun GameActionContent(
+                 getItemText = { stringResource(it.nameRes) },
+                 color = color,
+                 contentColor = contentColor,
+-                enabled = GameUiSettings.showMenuBall.state && GameUiSettings.showFPS.state
++                enabled = ballShowsStatus && GameUiSettings.showFPS.state
+             )
+         }
+         //内存显示
+@@ -399,7 +414,7 @@ private fun GameActionContent(
+                 onSwitch = { GameUiSettings.showMemory.save(it) },
+                 color = color,
+                 contentColor = contentColor,
+-                enabled = GameUiSettings.showMenuBall.state
++                enabled = ballShowsStatus
+             )
+         }
+         item {
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/HudBar.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/HudBar.kt
+new file mode 100644
+index 0000000..3b771a9
+--- /dev/null
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/game/elements/HudBar.kt
+@@ -0,0 +1,197 @@
++/*
++ * Zalith Launcher 2
++ * Copyright (C) 2025-2026 MovTery <movtery228@qq.com> and contributors
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
++ */
++
++package com.movtery.zalithlauncher.ui.screens.game.elements
++
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.BoxScope
++import androidx.compose.foundation.layout.ExperimentalLayoutApi
++import androidx.compose.foundation.layout.FlowRow
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.wrapContentWidth
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.produceState
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.luminance
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.movtery.zalithlauncher.bridge.ZLBridge
++import com.movtery.zalithlauncher.game.booster.HudReader
++import com.movtery.zalithlauncher.game.booster.HudReadings
++import com.movtery.zalithlauncher.setting.GameUiSettings
++import com.movtery.zalithlauncher.setting.enums.HudItem
++import com.movtery.zalithlauncher.setting.enums.HudPlace
++import kotlin.math.roundToInt
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.withContext
++import org.lwjgl.glfw.CallbackBridge
++
++private const val GRAPH_FRAMES = 60
++
++/** What the graph reaches up to. Slower frames are cut off */
++private const val GRAPH_MS = 50f
++
++private const val GB = 1024f * 1024f * 1024f
++
++/** What the bar says about [item], null if the phone does not tell. The graph has no words */
++internal fun hudText(item: HudItem, readings: HudReadings, engine: String?, fps: Int): Pair<String?, String>? = when (item) {
++    HudItem.GPU_MODEL -> readings.gpuModel?.let { null to it }
++    HudItem.ENGINE -> engine?.let { null to it }
++    HudItem.CPU_USAGE -> readings.cpuPercent?.let { "CPU" to "$it%" }
++    HudItem.GPU_USAGE -> readings.gpuPercent?.let { "GPU" to "$it%" }
++    HudItem.POWER -> readings.watts?.let { "PWR" to "%.1f W".format(it) }
++    HudItem.FRAME_RATE -> "FPS" to if (readings.shownFps > fps) "$fps → ${readings.shownFps}" else "$fps"
++    HudItem.FRAME_GRAPH -> null
++    HudItem.MEMORY -> "RAM" to "%.1f/%.1f GB".format(readings.usedMemory / GB, readings.totalMemory / GB)
++    HudItem.CPU_HEAT -> readings.cpuCelsius?.let { "CPU" to "$it°C" }
++    HudItem.BATTERY -> readings.battery?.batteryPercent?.let { percent ->
++        "BAT" to listOfNotNull("$percent%", readings.battery.batteryCelsius?.let { "${it.roundToInt()}°C" }).joinToString(" ")
++    }
++}
++
++/** The bar of the running game. It lets every touch through to what is below */
++@Composable
++internal fun GameHud(engine: String?, modifier: Modifier = Modifier) {
++    val context = LocalContext.current
++    val items = GameUiSettings.hudItems.state
++    val readings by produceState(HudReadings()) {
++        val reader = HudReader(context)
++        while (true) {
++            value = withContext(Dispatchers.IO) { reader.read() }
++            delay(1000)
++        }
++    }
++    val fps by produceState(0) {
++        while (true) {
++            value = CallbackBridge.getCurrentFps()
++            delay(500)
++        }
++    }
++    val graph = HudItem.FRAME_GRAPH.name in items
++    val frames by produceState(intArrayOf(), graph) {
++        while (graph) {
++            val times = IntArray(GRAPH_FRAMES)
++            value = times.copyOf(ZLBridge.getFrameTimes(times))
++            delay(250)
++        }
++    }
++    HudBar(
++        modifier = modifier,
++        items = HudItem.entries.filter { it.name in items },
++        readings = readings,
++        engine = engine,
++        fps = fps,
++        frames = frames,
++        opacity = GameUiSettings.hudOpacity.state / 100f
++    )
++}
++
++/** At the top, on half of the width, since the buttons of most layouts are in the corners. Below the menu button if that is up there */
++@Composable
++internal fun BoxScope.hudPlace(place: HudPlace, menuButton: Offset?): Modifier {
++    val covered = menuButton != null && menuButton.y < with(LocalDensity.current) { MenuButtonHeight.toPx() }
++    val (box, side) = when (place) {
++        HudPlace.LEFT -> Alignment.TopStart to Alignment.Start
++        HudPlace.CENTER -> Alignment.TopCenter to Alignment.CenterHorizontally
++        HudPlace.RIGHT -> Alignment.TopEnd to Alignment.End
++    }
++    return Modifier
++        .align(box)
++        .padding(horizontal = 8.dp, vertical = 4.dp)
++        .padding(top = if (covered) MenuButtonHeight else 0.dp)
++        .fillMaxWidth(0.5f)
++        .wrapContentWidth(side)
++}
++
++private val MenuButtonHeight = 36.dp
++
++/** @param frames times of the latest frames in microseconds, the newest one first */
++@OptIn(ExperimentalLayoutApi::class)
++@Composable
++internal fun HudBar(
++    items: List<HudItem>,
++    readings: HudReadings,
++    engine: String?,
++    fps: Int,
++    frames: IntArray,
++    opacity: Float,
++    modifier: Modifier = Modifier
++) {
++    //figures of the same width, so that the bar does not twitch with every new value
++    val style = TextStyle(fontSize = 10.sp, lineHeight = 13.sp, fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium)
++    val accent = MaterialTheme.colorScheme.inversePrimary.takeIf { MaterialTheme.colorScheme.primary.luminance() < 0.4f }
++        ?: MaterialTheme.colorScheme.primary
++    val shown = items.filter { it == HudItem.FRAME_GRAPH || hudText(it, readings, engine, fps) != null }
++    if (shown.isEmpty()) return
++    FlowRow(
++        modifier = modifier
++            .background(Color.Black.copy(alpha = opacity), RoundedCornerShape(8.dp))
++            .padding(horizontal = 8.dp, vertical = 3.dp),
++        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
++        itemVerticalAlignment = Alignment.CenterVertically
++    ) {
++        shown.forEach { item ->
++            if (item == HudItem.FRAME_GRAPH) {
++                FrameGraph(frames, accent)
++            } else {
++                val (label, value) = hudText(item, readings, engine, fps) ?: return@forEach
++                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
++                    if (label != null) Text(text = label, style = style, color = accent)
++                    Text(text = value, style = style, color = Color.White, maxLines = 1)
++                }
++            }
++        }
++    }
++}
++
++/** One bar for each frame, the higher the longer it took. What took far longer than usual is marked */
++@Composable
++private fun FrameGraph(frames: IntArray, color: Color) {
++    val usual = frames.average() / 1000
++    Canvas(Modifier.size(width = 72.dp, height = 12.dp)) {
++        val step = size.width / GRAPH_FRAMES
++        frames.forEachIndexed { index, time ->
++            val ms = time / 1000f
++            val height = (ms / GRAPH_MS).coerceIn(0.06f, 1f) * size.height
++            val x = size.width - (index + 0.5f) * step
++            drawLine(
++                color = if (ms > usual * 1.8 && ms > 20) Color(0xFFFF7043) else color,
++                start = Offset(x, size.height),
++                end = Offset(x, size.height - height),
++                strokeWidth = step * 0.75f
++            )
++        }
++    }
++}
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/main/CrashHelp.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/main/CrashHelp.kt
+index 7603327..50460f8 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/main/CrashHelp.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ui/screens/main/CrashHelp.kt
+@@ -140,6 +140,7 @@ object CrashHelper {
+         if (finding.cause in turboSuspects && TurboMode.isOn) add(0, CrashFix.TurboOff)
+         val maybeMod = finding.cause in setOf(CrashCause.MOD, CrashCause.UNKNOWN, CrashCause.RENDERER, CrashCause.INCOMPATIBLE_MODS, CrashCause.WORLD)
+         if (maybeMod && mods > 1) add(CrashFix.FindMod)
++        if (!GameSettings.modCheck.getValue()) removeAll(setOf(CrashFix.CheckMods, CrashFix.FindMod))
+     }
+ 
+     /** What turbo mode can be to blame for, and where trying without it costs the least */
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/utils/LocalUtils.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/utils/LocalUtils.kt
+index 6a44245..5217082 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/utils/LocalUtils.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/utils/LocalUtils.kt
+@@ -244,19 +244,31 @@ fun getDisplayFriendlyRes(displaySideRes: Int, scaling: Float): Int {
+ }
+ 
+ fun isAdrenoGPU(): Boolean {
++    val (vendor, renderer) = readGraphicsChip() ?: return false
++    val isAdreno = vendor.equals("Qualcomm", ignoreCase = true) && renderer.contains("adreno", ignoreCase = true)
++    Logger.debug(TAG, "Running on Adreno GPU: $isAdreno")
++    return isAdreno
++}
++
++/** Such as "Adreno 740" or "Mali-G78 MC14", without trademark signs */
++fun graphicsChipName(): String? = readGraphicsChip()?.second?.replace("(TM)", "")?.replace(Regex("\\s+"), " ")?.trim()
++
++/** Vendor and name as the driver has them */
++private fun readGraphicsChip(): Pair<String, String>? {
+     val eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+     if (eglDisplay == EGL14.EGL_NO_DISPLAY) {
+         Logger.error(TAG, "Failed to get EGL display")
+-        return false
++        return null
+     }
+ 
+     if (!EGL14.eglInitialize(eglDisplay, null, 0, null, 0)) {
+         Logger.error(TAG, "Failed to initialize EGL")
+-        return false
++        return null
+     }
+ 
+     val eglAttributes = intArrayOf(
+         EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
++        EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+         EGL14.EGL_NONE
+     )
+ 
+@@ -275,7 +287,7 @@ fun isAdrenoGPU(): Boolean {
+     ) {
+         EGL14.eglTerminate(eglDisplay)
+         Logger.error(TAG, "Failed to choose an EGL config")
+-        return false
++        return null
+     }
+ 
+     val contextAttributes = intArrayOf(
+@@ -293,27 +305,26 @@ fun isAdrenoGPU(): Boolean {
+     if (context == EGL14.EGL_NO_CONTEXT) {
+         EGL14.eglTerminate(eglDisplay)
+         Logger.error(TAG, "Failed to create EGL context")
+-        return false
++        return null
+     }
+ 
+-    if (!EGL14.eglMakeCurrent(
+-            eglDisplay,
+-            EGL14.EGL_NO_SURFACE,
+-            EGL14.EGL_NO_SURFACE,
+-            context
+-        )
+-    ) {
++    //not every driver can do without a surface
++    val surface = EGL14.eglCreatePbufferSurface(
++        eglDisplay,
++        configs[0]!!,
++        intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE),
++        0
++    )
++    if (!EGL14.eglMakeCurrent(eglDisplay, surface, surface, context)) {
++        EGL14.eglDestroySurface(eglDisplay, surface)
+         EGL14.eglDestroyContext(eglDisplay, context)
+         EGL14.eglTerminate(eglDisplay)
+         Logger.error(TAG, "Failed to make EGL context current")
+-        return false
++        return null
+     }
+ 
+     val vendor = GLES20.glGetString(GLES20.GL_VENDOR)
+     val renderer = GLES20.glGetString(GLES20.GL_RENDERER)
+-    val isAdreno = vendor != null && renderer != null &&
+-            vendor.equals("Qualcomm", ignoreCase = true) &&
+-            renderer.contains("adreno", ignoreCase = true)
+ 
+     // Cleanup
+     EGL14.eglMakeCurrent(
+@@ -322,11 +333,11 @@ fun isAdrenoGPU(): Boolean {
+         EGL14.EGL_NO_SURFACE,
+         EGL14.EGL_NO_CONTEXT
+     )
++    EGL14.eglDestroySurface(eglDisplay, surface)
+     EGL14.eglDestroyContext(eglDisplay, context)
+     EGL14.eglTerminate(eglDisplay)
+ 
+-    Logger.debug(TAG, "Running on Adreno GPU: $isAdreno")
+-    return isAdreno
++    return if (vendor != null && renderer != null) vendor to renderer else null
+ }
+ 
+ fun killProgress() {
+diff --git a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/viewmodel/ModDoctorViewModel.kt b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/viewmodel/ModDoctorViewModel.kt
+index 34d5d55..c44763c 100644
+--- a/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/viewmodel/ModDoctorViewModel.kt
++++ b/ZalithLauncher/src/main/java/com/movtery/zalithlauncher/viewmodel/ModDoctorViewModel.kt
+@@ -121,7 +121,7 @@ class ModDoctorViewModel : ViewModel() {
+         if (state != ModDoctorState.Hidden) return
+         val play = PlayRequest(version, quickPlay, checked = true)
+         val setup = ModCheck.setupOf(version)
+-        if (!GameSettings.modCheckOnLaunch.getValue() || setup == null || setup.accepts.isEmpty()) {
++        if (!GameSettings.modCheck.getValue() || setup == null || setup.accepts.isEmpty()) {
+             _plays.trySend(play)
+             return
+         }
+diff --git a/ZalithLauncher/src/main/jni/Android.mk b/ZalithLauncher/src/main/jni/Android.mk
+index 99cb985..629e6b2 100644
+--- a/ZalithLauncher/src/main/jni/Android.mk
++++ b/ZalithLauncher/src/main/jni/Android.mk
+@@ -22,6 +22,7 @@ LOCAL_SRC_FILES := \
+     bigcoreaffinity.c \
+     perf_hint.c \
+     frame_limit.c \
++    frame_gen.c \
+     egl_bridge.c \
+     ctxbridges/br_loader.c \
+     ctxbridges/gl_bridge.c \
+diff --git a/ZalithLauncher/src/main/jni/ctxbridges/gl_bridge.c b/ZalithLauncher/src/main/jni/ctxbridges/gl_bridge.c
+index 987ac92..aeaf1d7 100644
+--- a/ZalithLauncher/src/main/jni/ctxbridges/gl_bridge.c
++++ b/ZalithLauncher/src/main/jni/ctxbridges/gl_bridge.c
+@@ -11,6 +11,7 @@
+ #include <unistd.h>
+ #include "gl_bridge.h"
+ #include "egl_loader.h"
++#include "../frame_gen.h"
+ 
+ //
+ // Created by maks on 17.09.2022.
+@@ -19,6 +20,7 @@
+ static const char* g_LogTag = "GLBridge";
+ static __thread gl_render_window_t* currentBundle;
+ static EGLDisplay g_EglDisplay;
++static int g_swapInterval = -1; // What the game has asked for
+ 
+ static EGLBoolean bridge_eglMakeCurrent(EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLContext ctx) {
+     if (sfpew_eglMakeCurrent_p != NULL) return sfpew_eglMakeCurrent_p(dpy, draw, read, ctx);
+@@ -37,6 +39,25 @@ static EGLContext bridge_eglCreateContext(EGLDisplay dpy, EGLConfig config, EGLC
+     return eglCreateContext_p(dpy, config, share_list, attrib_list);
+ }
+ 
++static frame_gen_target_t frame_gen_target(void) {
++    return (frame_gen_target_t) {
++        .display = g_EglDisplay,
++        .config = currentBundle->config,
++        .window = currentBundle->surface,
++        .game = currentBundle->context,
++        .makeCurrent = bridge_eglMakeCurrent,
++        .swapBuffers = bridge_eglSwapBuffers,
++        .querySurface = eglQuerySurface_p
++    };
++}
++
++// Only the thread that draws has something to give back
++static void stop_frame_gen(void) {
++    if (currentBundle == NULL || !frameGenIsRunning()) return;
++    frameGenStop();
++    if (g_swapInterval >= 0) eglSwapInterval_p(g_EglDisplay, g_swapInterval);
++}
++
+ bool gl_init() {
+     dlsym_EGL();
+     g_EglDisplay = eglGetDisplay_p(EGL_DEFAULT_DISPLAY);
+@@ -188,6 +209,7 @@ void gl_swap_surface(gl_render_window_t* bundle) {
+ }
+ 
+ void gl_make_current(gl_render_window_t* bundle) {
++    stop_frame_gen();
+ 
+     if (bundle == NULL)
+     {
+@@ -228,13 +250,20 @@ void gl_make_current(gl_render_window_t* bundle) {
+ void gl_swap_buffers() {
+     if (currentBundle->state == STATE_RENDERER_NEW_WINDOW)
+     {
++        stop_frame_gen();
+         bridge_eglMakeCurrent(g_EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+         gl_swap_surface(currentBundle);
+         bridge_eglMakeCurrent(g_EglDisplay, currentBundle->surface, currentBundle->surface, currentBundle->context);
+         currentBundle->state = STATE_RENDERER_ALIVE;
+     }
+ 
+-    if (currentBundle->surface != NULL)
++    frame_gen_target_t target = frame_gen_target();
++    if (frameGenIsRunning()) {
++        if (!frameGenSwap(&target)) stop_frame_gen();
++        return;
++    }
++
++    if (currentBundle->surface != NULL) {
+         if (!bridge_eglSwapBuffers(g_EglDisplay, currentBundle->surface) && eglGetError_p() == EGL_BAD_SURFACE)
+         {
+             bridge_eglMakeCurrent(g_EglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+@@ -246,7 +275,10 @@ void gl_swap_buffers() {
+                 currentBundle->state = STATE_RENDERER_ALIVE;
+             }
+             __android_log_print(ANDROID_LOG_INFO, g_LogTag, "The window has died, awaiting window change");
++        } else {
++            frameGenStart(&target);
+         }
++    }
+ 
+ }
+ 
+@@ -260,6 +292,7 @@ void gl_setup_window() {
+ }
+ 
+ void gl_swap_interval(int swapInterval) {
++    g_swapInterval = swapInterval;
+     eglSwapInterval_p(g_EglDisplay, swapInterval);
+ }
+ 
+diff --git a/ZalithLauncher/src/main/jni/environ/environ.h b/ZalithLauncher/src/main/jni/environ/environ.h
+index ceec339..31bce95 100644
+--- a/ZalithLauncher/src/main/jni/environ/environ.h
++++ b/ZalithLauncher/src/main/jni/environ/environ.h
+@@ -79,6 +79,10 @@ struct pojav_environ_s {
+     _Atomic uint32_t frameTimesUs[FRAME_TIMES]; // Ring of the times between presented frames
+     _Atomic int32_t renderThread; // The thread that presents the frames, 0 before the first one
+     _Atomic int32_t renderLoad; // Percent of a frame that this thread computes instead of waiting, -1 if unknown
++    _Atomic int32_t frameGenMode; // Frame generation that the player wants: 0 off, 1 light, 2 smooth
++    _Atomic int32_t frameGenFactor; // Pictures for 100 frames, 0 to fill up the screen
++    _Atomic int32_t frameGenState; // -1 if the renderer does not allow it, 0 off, 1 running
++    _Atomic uint32_t shownFrames; // Pictures presented while frames are generated
+ #define ADD_CALLBACK_WWIN(NAME) \
+     GLFW_invoke_##NAME##_func* GLFW_invoke_##NAME;
+     ADD_CALLBACK_WWIN(Char);
+diff --git a/ZalithLauncher/src/main/jni/frame_gen.c b/ZalithLauncher/src/main/jni/frame_gen.c
+new file mode 100644
+index 0000000..b4b82c6
+--- /dev/null
++++ b/ZalithLauncher/src/main/jni/frame_gen.c
+@@ -0,0 +1,676 @@
++//
++// Frame generation: shows pictures between two frames of the game.
++//
++// The game no longer draws into the window but into surfaces in memory, and goes on at once. A thread
++// of its own has the window. It wakes up whenever the screen shows a new picture, and presents what is
++// to be seen at that moment: something in between the last two frames, or the latest one. So it works
++// with every version of the game and without a mod, as long as the renderer draws through EGL.
++//
++// Light blends both frames. Smooth looks where each part of the picture has moved to, and moves both
++// frames towards each other before it blends them.
++//
++// The price is time: a frame can only be shown after those between it and the last one.
++//
++
++#include "frame_gen.h"
++
++#include <EGL/eglext.h>
++#include <GLES3/gl3.h>
++#include <android/choreographer.h>
++#include <android/log.h>
++#include <android/looper.h>
++#include <dlfcn.h>
++#include <pthread.h>
++#include <stdatomic.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/resource.h>
++#include <time.h>
++#include <unistd.h>
++
++#include <environ/environ.h>
++
++#define TAG "FrameGen"
++#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
++#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
++
++#define MS 1000000LL
++// Loading screens and pauses: two such frames have nothing to do with each other
++#ifndef MAX_GAP
++#define MAX_GAP (150 * MS)
++#endif
++
++// Pictures for 100 frames at most, if the screen is to be filled up. Each of them costs the graphics chip something
++#define MOST_FACTOR 400
++
++enum { MODE_OFF, MODE_LIGHT, MODE_SMOOTH };
++enum { STATE_UNSUPPORTED = -1, STATE_OFF, STATE_RUNNING };
++
++// ---- the library that really draws, below all wrappers ----
++
++#define EGL_FUNCTIONS(X) \
++    X(EGLContext, eglGetCurrentContext, (void)) \
++    X(EGLContext, eglCreateContext, (EGLDisplay, EGLConfig, EGLContext, const EGLint *)) \
++    X(EGLBoolean, eglDestroyContext, (EGLDisplay, EGLContext)) \
++    X(EGLBoolean, eglMakeCurrent, (EGLDisplay, EGLSurface, EGLSurface, EGLContext)) \
++    X(EGLSurface, eglCreatePbufferSurface, (EGLDisplay, EGLConfig, const EGLint *)) \
++    X(EGLBoolean, eglDestroySurface, (EGLDisplay, EGLSurface)) \
++    X(EGLBoolean, eglSwapBuffers, (EGLDisplay, EGLSurface)) \
++    X(EGLBoolean, eglSwapInterval, (EGLDisplay, EGLint)) \
++    X(EGLBoolean, eglBindAPI, (EGLenum)) \
++    X(EGLint, eglGetError, (void))
++
++#define GL_FUNCTIONS(X) \
++    X(glGetError) X(glGetString) X(glCreateShader) X(glShaderSource) X(glCompileShader) X(glGetShaderiv) \
++    X(glGetShaderInfoLog) X(glDeleteShader) X(glCreateProgram) X(glAttachShader) X(glLinkProgram) \
++    X(glGetProgramiv) X(glUseProgram) X(glGetUniformLocation) X(glUniform1i) X(glUniform1f) X(glUniform2f) \
++    X(glGenTextures) X(glBindTexture) X(glTexStorage2D) X(glTexParameteri) X(glActiveTexture) \
++    X(glGenerateMipmap) X(glDeleteTextures) X(glGenFramebuffers) X(glBindFramebuffer) \
++    X(glFramebufferTexture2D) X(glCheckFramebufferStatus) X(glDeleteFramebuffers) X(glBlitFramebuffer) \
++    X(glGenVertexArrays) X(glBindVertexArray) X(glDrawArrays) X(glViewport) X(glDisable) X(glFlush) X(glFinish) \
++    X(glClearColor) X(glClear) X(glReadPixels)
++
++static struct {
++#define X(ret, name, args) ret (*name) args;
++    EGL_FUNCTIONS(X)
++#undef X
++#define X(name) __typeof__(name) *name;
++    GL_FUNCTIONS(X)
++#undef X
++    PFNEGLCREATESYNCKHRPROC eglCreateSync;
++    PFNEGLDESTROYSYNCKHRPROC eglDestroySync;
++    PFNEGLCLIENTWAITSYNCKHRPROC eglClientWaitSync;
++    PFNEGLWAITSYNCKHRPROC eglWaitSync;
++} h;
++
++typedef void *(*get_proc_t)(const char *name);
++
++static bool loadHost(const char *library, int flags, const frame_gen_target_t *target) {
++    void *handle = dlopen(library, RTLD_NOW | flags);
++    get_proc_t getProc = handle ? (get_proc_t) dlsym(handle, "eglGetProcAddress") : NULL;
++    if (getProc == NULL) return false;
++    void *symbol;
++#define FIND(name) ((symbol = dlsym(handle, name)) != NULL || (symbol = getProc(name)) != NULL)
++#define X(ret, name, args) if (!FIND(#name)) return false; h.name = symbol;
++    EGL_FUNCTIONS(X)
++#undef X
++    // A library that knows nothing about the context of the game is not the one below the wrapper
++    if (h.eglGetCurrentContext() != target->game) return false;
++#define X(name) if ((symbol = getProc(#name)) == NULL) return false; h.name = symbol;
++    GL_FUNCTIONS(X)
++#undef X
++    h.eglCreateSync = (void *) getProc("eglCreateSyncKHR");
++    h.eglDestroySync = (void *) getProc("eglDestroySyncKHR");
++    h.eglClientWaitSync = (void *) getProc("eglClientWaitSyncKHR");
++    h.eglWaitSync = (void *) getProc("eglWaitSyncKHR");
++    if (!h.eglDestroySync || !h.eglClientWaitSync || !h.eglWaitSync) h.eglCreateSync = NULL;
++    LOGI("Drawing with %s, %s", library, h.eglCreateSync ? "fences" : "no fences");
++    return true;
++}
++
++static bool findHost(const frame_gen_target_t *target) {
++    static bool found = false, tried = false;
++    if (tried) return found;
++    tried = true;
++    const char *own = getenv("POJAVEXEC_EGL"), *gles = getenv("LIBGL_GLES");
++    found = loadHost("libEGL.so", 0, target) ||
++            // Only if the renderer has loaded it, otherwise it is not in use
++            loadHost("libEGL_angle.so", RTLD_NOLOAD, target) ||
++            (own != NULL && strstr(own, "mesa") != NULL && loadHost(own, RTLD_NOLOAD, target)) ||
++            (gles != NULL && loadHost(gles, RTLD_NOLOAD, target));
++    if (!found) LOGE("The library below the renderer was not found");
++    return found;
++}
++
++// ---- pictures ----
++
++static const char *VERTEX =
++    "#version 300 es\n"
++    "void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }\n";
++
++#define FRAGMENT \
++    "#version 300 es\n" \
++    "precision highp float;\n" \
++    "precision highp int;\n" \
++    "uniform sampler2D a, b, flow;\n" \
++    "uniform vec2 size;\n" \
++    "uniform float at;\n" \
++    "out vec4 color;\n" \
++    "vec2 flowAt(vec2 p, float cell) { return p / cell / vec2(textureSize(flow, 0)); }\n" /* p in pixels */ \
++    "const float REACH = 0.16;\n" /* of the width, the furthest that something can move in one frame */
++
++static const char *COPY = FRAGMENT
++    "void main() { color = vec4(texelFetch(b, ivec2(gl_FragCoord.xy), 0).rgb, 1.0); }\n";
++
++static const char *BLEND = FRAGMENT
++    "void main() { ivec2 p = ivec2(gl_FragCoord.xy);\n"
++    "  color = vec4(mix(texelFetch(a, p, 0).rgb, texelFetch(b, p, 0).rgb, at), 1.0); }\n";
++
++// How far each part of the picture in the middle moves from frame to frame. From coarse to fine, each
++// step looks around what the one before has found. Both ends move, so nothing is left uncovered
++static const char *SEARCH = FRAGMENT
++    "uniform float level;\n"
++    "uniform int range;\n"
++    "const vec2 AROUND[5] = vec2[5](vec2(0.0), vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0));\n"
++    "vec2 unpack(vec2 v) { return (v * 2.0 - 1.0) * REACH * vec2(1.0, size.x / size.y); }\n"
++    "vec2 pack(vec2 v) { return clamp(v / (REACH * vec2(1.0, size.x / size.y)), -1.0, 1.0) * 0.5 + 0.5; }\n"
++    "float cost(vec2 p, vec2 v, vec2 texel) {\n"
++    "  float sum = 0.0;\n"
++    "  for (int i = 0; i < 5; i++) {\n"
++    "    vec2 o = p + AROUND[i] * texel;\n"
++    "    vec3 d = abs(textureLod(a, o - v * 0.5, level).rgb - textureLod(b, o + v * 0.5, level).rgb);\n"
++    "    sum += d.r + d.g + d.b;\n"
++    "  }\n"
++    "  return sum;\n"
++    "}\n"
++    "void main() {\n"
++    "  float cell = exp2(level);\n"
++    "  vec2 p = gl_FragCoord.xy * cell / size, texel = cell / size, best = vec2(0.0);\n"
++    //standing still wins if nothing is clearly better
++    "  float least = cost(p, best, texel) * 0.9;\n"
++    "  if (range == 1) {\n"
++    "    for (int i = 0; i < 5; i++) {\n"
++    "      vec2 v = unpack(textureLod(flow, flowAt((gl_FragCoord.xy + AROUND[i] * 2.0) * cell, cell * 2.0), 0.0).rg);\n"
++    "      float c = cost(p, v, texel);\n"
++    "      if (c < least) { least = c; best = v; }\n"
++    "    }\n"
++    "  }\n"
++    "  vec2 from = best;\n"
++    "  for (int y = -range; y <= range; y++) for (int x = -range; x <= range; x++) {\n"
++    "    if (x == 0 && y == 0) continue;\n"
++    "    vec2 v = from + vec2(x, y) * texel;\n"
++    "    float c = cost(p, v, texel);\n"
++    "    if (c < least) { least = c; best = v; }\n"
++    "  }\n"
++    //between two texels, at the lowest point of a curve through the neighbours
++    "  if (range == 1) {\n"
++    "    float m = cost(p, best, texel), l = cost(p, best - vec2(texel.x, 0.0), texel), r = cost(p, best + vec2(texel.x, 0.0), texel);\n"
++    "    float d = cost(p, best - vec2(0.0, texel.y), texel), u = cost(p, best + vec2(0.0, texel.y), texel);\n"
++    "    best += texel * clamp(vec2(l - r, d - u) / max(2.0 * vec2(l + r, d + u) - 4.0 * m, vec2(0.001)), -0.5, 0.5);\n"
++    "  }\n"
++    "  color = vec4(pack(best), 0.0, 1.0);\n"
++    "}\n";
++
++static const char *MOVE = FRAGMENT
++    "void main() {\n"
++    "  vec2 p = gl_FragCoord.xy / size;\n"
++    "  vec2 v = (textureLod(flow, flowAt(gl_FragCoord.xy, 8.0), 0.0).rg * 2.0 - 1.0) * REACH * vec2(1.0, size.x / size.y);\n"
++    "  vec3 a0 = textureLod(a, p, 0.0).rgb, b0 = textureLod(b, p, 0.0).rgb;\n"
++    "  vec3 a1 = textureLod(a, p - v * at, 0.0).rgb, b1 = textureLod(b, p + v * (1.0 - at), 0.0).rgb;\n"
++    //whatever does not move at all, like the hotbar, stays sharp
++    "  vec3 still = abs(a0 - b0), moved = abs(a1 - b1);\n"
++    "  float s = still.r + still.g + still.b, m = moved.r + moved.g + moved.b;\n"
++    "  color = vec4(s <= m ? mix(a0, b0, at) : mix(a1, b1, at), 1.0);\n"
++    "}\n";
++
++typedef struct {
++    GLuint program;
++    GLint size, at, level, range;
++} pass_t;
++
++#define SEARCHES 3
++static const int LEVELS[SEARCHES] = {5, 4, 3};
++
++static struct {
++    int width, height;
++    bool smooth;
++    pass_t copy, blend, search, move;
++    GLuint frames[2], frameBuffers[2];
++    int latest; // Index of the latest of both frames
++    bool latestValid, previousValid;
++    GLuint flows[SEARCHES], flowBuffers[SEARCHES];
++    int flowWidth[SEARCHES], flowHeight[SEARCHES];
++    GLuint empty; // Vertex array
++} pic;
++
++static GLuint compile(GLenum type, const char *source) {
++    GLuint shader = h.glCreateShader(type);
++    h.glShaderSource(shader, 1, &source, NULL);
++    h.glCompileShader(shader);
++    GLint ok = 0;
++    h.glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
++    if (!ok) {
++        char log[512] = "";
++        h.glGetShaderInfoLog(shader, sizeof(log), NULL, log);
++        LOGE("Shader: %s", log);
++        return 0;
++    }
++    return shader;
++}
++
++static bool createPass(pass_t *pass, const char *source) {
++    GLuint vertex = compile(GL_VERTEX_SHADER, VERTEX), fragment = compile(GL_FRAGMENT_SHADER, source);
++    if (vertex == 0 || fragment == 0) return false;
++    pass->program = h.glCreateProgram();
++    h.glAttachShader(pass->program, vertex);
++    h.glAttachShader(pass->program, fragment);
++    h.glLinkProgram(pass->program);
++    h.glDeleteShader(vertex);
++    h.glDeleteShader(fragment);
++    GLint ok = 0;
++    h.glGetProgramiv(pass->program, GL_LINK_STATUS, &ok);
++    if (!ok) return false;
++    h.glUseProgram(pass->program);
++    h.glUniform1i(h.glGetUniformLocation(pass->program, "a"), 0);
++    h.glUniform1i(h.glGetUniformLocation(pass->program, "b"), 1);
++    h.glUniform1i(h.glGetUniformLocation(pass->program, "flow"), 2);
++    pass->size = h.glGetUniformLocation(pass->program, "size");
++    pass->at = h.glGetUniformLocation(pass->program, "at");
++    pass->level = h.glGetUniformLocation(pass->program, "level");
++    pass->range = h.glGetUniformLocation(pass->program, "range");
++    return true;
++}
++
++static bool createTarget(GLuint *texture, GLuint *buffer, int levels, GLenum format, int width, int height) {
++    h.glGenTextures(1, texture);
++    h.glBindTexture(GL_TEXTURE_2D, *texture);
++    h.glTexStorage2D(GL_TEXTURE_2D, levels, format, width, height);
++    h.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_NEAREST : GL_LINEAR);
++    h.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    h.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    h.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    h.glGenFramebuffers(1, buffer);
++    h.glBindFramebuffer(GL_FRAMEBUFFER, *buffer);
++    h.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *texture, 0);
++    return h.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
++}
++
++static bool createPictures(int width, int height, bool smooth) {
++    memset(&pic, 0, sizeof(pic));
++    pic.width = width;
++    pic.height = height;
++    pic.smooth = smooth;
++    h.glDisable(GL_DITHER);
++    h.glGenVertexArrays(1, &pic.empty);
++    h.glBindVertexArray(pic.empty);
++    if (!createPass(&pic.copy, COPY)) return false;
++    if (smooth ? !createPass(&pic.search, SEARCH) || !createPass(&pic.move, MOVE) : !createPass(&pic.blend, BLEND)) return false;
++    int levels = 1;
++    if (smooth) while (levels <= LEVELS[0] && (width | height) >> levels) levels++;
++    for (int i = 0; i < 2; i++) {
++        if (!createTarget(&pic.frames[i], &pic.frameBuffers[i], levels, GL_RGBA8, width, height)) return false;
++    }
++    for (int i = 0; smooth && i < SEARCHES; i++) {
++        int cell = 1 << LEVELS[i];
++        pic.flowWidth[i] = (width + cell - 1) / cell;
++        pic.flowHeight[i] = (height + cell - 1) / cell;
++        if (!createTarget(&pic.flows[i], &pic.flowBuffers[i], 1, GL_RGB10_A2, pic.flowWidth[i], pic.flowHeight[i])) return false;
++    }
++    return h.glGetError() == GL_NO_ERROR;
++}
++
++static void bind(int unit, GLuint texture) {
++    h.glActiveTexture(GL_TEXTURE0 + unit);
++    h.glBindTexture(GL_TEXTURE_2D, texture);
++}
++
++static void use(const pass_t *pass, float at) {
++    h.glUseProgram(pass->program);
++    h.glUniform2f(pass->size, (float) pic.width, (float) pic.height);
++    h.glUniform1f(pass->at, at);
++}
++
++// Copies what the current surface shows, and looks for movement
++static void takePicture(bool follows) {
++    pic.latest ^= 1;
++    pic.previousValid = pic.latestValid && follows;
++    pic.latestValid = true;
++    h.glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
++    h.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, pic.frameBuffers[pic.latest]);
++    h.glBlitFramebuffer(0, 0, pic.width, pic.height, 0, 0, pic.width, pic.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
++    bind(0, pic.frames[pic.latest ^ 1]);
++    bind(1, pic.frames[pic.latest]);
++    if (!pic.smooth) return;
++    h.glGenerateMipmap(GL_TEXTURE_2D);
++    if (!pic.previousValid) return;
++    use(&pic.search, 0.5f);
++    for (int i = 0; i < SEARCHES; i++) {
++        bind(2, i > 0 ? pic.flows[i - 1] : 0);
++        h.glBindFramebuffer(GL_FRAMEBUFFER, pic.flowBuffers[i]);
++        h.glViewport(0, 0, pic.flowWidth[i], pic.flowHeight[i]);
++        h.glUniform1f(pic.search.level, (float) LEVELS[i]);
++        h.glUniform1i(pic.search.range, i == 0 ? 5 : 1);
++        h.glDrawArrays(GL_TRIANGLES, 0, 3);
++    }
++    bind(2, pic.flows[SEARCHES - 1]);
++}
++
++// Draws into the window what is to be seen between the previous frame (0) and the latest one (1)
++static void drawPicture(float at) {
++    h.glBindFramebuffer(GL_FRAMEBUFFER, 0);
++    h.glViewport(0, 0, pic.width, pic.height);
++    use(at >= 1 || !pic.previousValid ? &pic.copy : pic.smooth ? &pic.move : &pic.blend, at);
++    h.glDrawArrays(GL_TRIANGLES, 0, 3);
++}
++
++// ---- surfaces that the game draws into, and the thread that has the window ----
++
++#define SLOTS 3
++
++// The game draws into one, up to two wait to be shown, and each of them can be taken back if the game
++// needs it before that
++enum { SLOT_FREE, SLOT_DRAWING, SLOT_WAITING, SLOT_COPYING };
++
++typedef struct {
++    EGLSurface surface;
++    int state;
++    EGLSyncKHR drawn;  // Belongs to the game's thread
++    EGLSyncKHR copied; // Set while copying, read once the slot is free
++    int64_t time;
++} slot_t;
++
++static struct {
++    bool running, unsupported;
++    atomic_bool quit, broken;
++    frame_gen_target_t target;
++    int width, height, mode;
++    pthread_t thread;
++    EGLContext context; // Of that thread
++    pthread_mutex_t lock; // For the states of the slots
++    slot_t slots[SLOTS];
++    int drawing;
++    // When the screen was refreshed last, and how often it is
++    _Atomic int64_t tick, period;
++} gen = {.lock = PTHREAD_MUTEX_INITIALIZER};
++
++// Only the thread that has the window
++static struct {
++    AChoreographer *choreographer;
++    int64_t from, to; // Times of the previous frame and the latest one
++    int64_t at, shown; // The moment in between that is to be seen now, and the one in the window
++    float due; // Pictures that the factor allows
++    int shorter, longer; // How often refreshes were not on time lately
++} show;
++
++static int64_t nowNs(void) {
++    struct timespec ts;
++    clock_gettime(CLOCK_MONOTONIC, &ts);
++    return ts.tv_sec * 1000000000LL + ts.tv_nsec;
++}
++
++static bool isDone(EGLSyncKHR sync, int64_t timeout) {
++    return sync == EGL_NO_SYNC_KHR || h.eglClientWaitSync(gen.target.display, sync, 0, timeout) != EGL_TIMEOUT_EXPIRED_KHR;
++}
++
++// Tells when all that was drawn so far is done. Without such a thing it waits for it
++static EGLSyncKHR finishDrawing(void) {
++    EGLSyncKHR sync = h.eglCreateSync ? h.eglCreateSync(gen.target.display, EGL_SYNC_FENCE_KHR, NULL) : EGL_NO_SYNC_KHR;
++    if (sync == EGL_NO_SYNC_KHR) h.glFinish();
++    else h.glFlush();
++    return sync;
++}
++
++static void forget(EGLSyncKHR *sync) {
++    if (*sync != EGL_NO_SYNC_KHR) h.eglDestroySync(gen.target.display, *sync);
++    *sync = EGL_NO_SYNC_KHR;
++}
++
++static bool worksOn(EGLSurface surface) {
++    return h.eglMakeCurrent(gen.target.display, surface, surface, gen.context);
++}
++
++// The latest frame that the graphics chip has finished, so that nothing has to wait for it
++static slot_t *takeSlot(void) {
++    slot_t *latest = NULL;
++    pthread_mutex_lock(&gen.lock);
++    for (int i = 0; i < SLOTS; i++) {
++        slot_t *slot = &gen.slots[i];
++        if (slot->state == SLOT_WAITING && (latest == NULL || slot->time > latest->time) && isDone(slot->drawn, 0)) latest = slot;
++    }
++    if (latest != NULL) {
++        for (int i = 0; i < SLOTS; i++) {
++            if (gen.slots[i].state == SLOT_WAITING && gen.slots[i].time < latest->time) gen.slots[i].state = SLOT_FREE;
++        }
++        latest->state = SLOT_COPYING;
++    }
++    pthread_mutex_unlock(&gen.lock);
++    return latest;
++}
++
++static bool copySlot(slot_t *slot, bool follows) {
++    if (!worksOn(slot->surface)) return false;
++    takePicture(follows);
++    slot->copied = finishDrawing();
++    // The game cannot draw into a surface that is still current here
++    bool ok = worksOn(gen.target.window);
++    pthread_mutex_lock(&gen.lock);
++    slot->state = SLOT_FREE;
++    pthread_mutex_unlock(&gen.lock);
++    return ok;
++}
++
++// One that comes late makes the time to it longer and the time after it shorter. Neither says anything
++// about the screen unless it keeps happening
++static int64_t refreshPeriod(int64_t period, int64_t since) {
++    if (since < 2 * MS || since > 60 * MS) return period;
++    if (period == 0) return since;
++    bool shorter = since < period * 4 / 5, longer = since > period * 7 / 5;
++    show.shorter = shorter ? show.shorter + 2 : show.shorter > 0 ? show.shorter - 1 : 0;
++    show.longer = longer ? show.longer + 1 : 0;
++    if (show.shorter < 8 && show.longer < 30) return shorter || longer ? period : period + (since - period) / 16;
++    show.shorter = show.longer = 0;
++    return since;
++}
++
++static void onRefresh(__attribute__((unused)) long time, __attribute__((unused)) void *data) {
++    if (gen.quit || gen.broken) return;
++    AChoreographer_postFrameCallback(show.choreographer, onRefresh, NULL);
++
++    int64_t now = nowNs(), since = now - gen.tick, period = gen.tick == 0 ? 0 : refreshPeriod(gen.period, since);
++    gen.tick = now;
++    gen.period = period;
++    if (period == 0) return;
++
++    slot_t *slot = takeSlot();
++    if (slot != NULL) {
++        show.from = show.to;
++        show.to = slot->time;
++        if (!copySlot(slot, show.to - show.from < MAX_GAP)) {
++            gen.broken = true;
++            return;
++        }
++    }
++    int64_t passed = (since + period / 2) / period * period, gap = show.to - show.from;
++    // A little faster than the clock, up to where the next frame has to be waited for. Otherwise the
++    // controls would lag for good after a single late frame
++    show.at += passed + passed / 25;
++    if (show.at < show.from) show.at = show.from;
++    if (show.at > show.to || !pic.previousValid) show.at = show.to;
++
++    int factor = atomic_load_explicit(&pojav_environ->frameGenFactor, memory_order_relaxed);
++    float pictures = (float) (factor > 0 ? factor : MOST_FACTOR) / 100 * (float) passed / (float) gap;
++    // Leaving out one now and then is more trouble than one too many
++    show.due += pictures > 0.9f || !pic.previousValid ? 1 : pictures;
++    if (show.due > 1.99f) show.due = 1.99f;
++    if (show.at == show.shown || show.due < 1) return;
++    show.due -= 1;
++    show.shown = show.at;
++    drawPicture(show.at == show.to ? 1 : (float) (show.at - show.from) / (float) gap);
++    if (!h.eglSwapBuffers(gen.target.display, gen.target.window)) {
++        LOGE("The window is gone: %04x", h.eglGetError());
++        gen.broken = true;
++        return;
++    }
++    atomic_fetch_add_explicit(&pojav_environ->shownFrames, 1, memory_order_relaxed);
++}
++
++static EGLContext createContext(void) {
++    // First with priority, so that a picture does not have to wait until the game's next frame is drawn
++    const EGLint first[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_CONTEXT_PRIORITY_LEVEL_IMG, EGL_CONTEXT_PRIORITY_HIGH_IMG, EGL_NONE};
++    const EGLint usual[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
++    EGLContext context = h.eglCreateContext(gen.target.display, gen.target.config, EGL_NO_CONTEXT, first);
++    return context != EGL_NO_CONTEXT ? context : h.eglCreateContext(gen.target.display, gen.target.config, EGL_NO_CONTEXT, usual);
++}
++
++// Not every driver lets one context see what another one has drawn into a surface. The game would look frozen
++static bool seesOtherContexts(EGLSurface spare) {
++    EGLContext other = createContext();
++    if (other == EGL_NO_CONTEXT) return false;
++    GLubyte seen[4] = {0};
++    if (h.eglMakeCurrent(gen.target.display, spare, spare, other)) {
++        h.glClearColor(0.2f, 0.4f, 0.6f, 1);
++        h.glClear(GL_COLOR_BUFFER_BIT);
++        h.glFinish();
++        if (worksOn(spare)) h.glReadPixels(gen.width / 2, gen.height / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, seen);
++    }
++    h.eglDestroyContext(gen.target.display, other);
++    return abs(seen[0] - 51) < 9 && abs(seen[1] - 102) < 9 && abs(seen[2] - 153) < 9;
++}
++
++static bool prepareWindow(void) {
++    h.eglBindAPI(EGL_OPENGL_ES_API);
++    gen.context = createContext();
++    // The game draws into the first surface already
++    if (gen.context == EGL_NO_CONTEXT || !seesOtherContexts(gen.slots[1].surface) || !worksOn(gen.target.window)) {
++        LOGE("No use for this driver: %04x", h.eglGetError());
++        return false;
++    }
++    if (!createPictures(gen.width, gen.height, gen.mode == MODE_SMOOTH)) {
++        LOGE("Cannot draw: %04x", h.glGetError());
++        return false;
++    }
++    LOGI("%dx%d, %s on %s", gen.width, gen.height, pic.smooth ? "smooth" : "light", (const char *) h.glGetString(GL_RENDERER));
++    return true;
++}
++
++static void *showFrames(__attribute__((unused)) void *arg) {
++    pthread_setname_np(pthread_self(), "FrameGen");
++    setpriority(PRIO_PROCESS, gettid(), -8);
++    memset(&show, 0, sizeof(show));
++    if (prepareWindow()) {
++        ALooper_prepare(0);
++        show.choreographer = AChoreographer_getInstance();
++        AChoreographer_postFrameCallback(show.choreographer, onRefresh, NULL);
++        while (!gen.quit && !gen.broken) ALooper_pollOnce(50, NULL, NULL, NULL);
++    } else {
++        gen.unsupported = true;
++        gen.broken = true;
++    }
++    h.eglMakeCurrent(gen.target.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++    if (gen.context != EGL_NO_CONTEXT) h.eglDestroyContext(gen.target.display, gen.context);
++    return NULL;
++}
++
++static void setState(int state) {
++    atomic_store_explicit(&pojav_environ->frameGenState, state, memory_order_relaxed);
++}
++
++static void destroySlots(void) {
++    for (int i = 0; i < SLOTS; i++) {
++        slot_t *slot = &gen.slots[i];
++        forget(&slot->drawn);
++        forget(&slot->copied);
++        if (slot->surface != EGL_NO_SURFACE) h.eglDestroySurface(gen.target.display, slot->surface);
++        slot->surface = EGL_NO_SURFACE;
++    }
++}
++
++static bool drawsInto(EGLSurface surface) {
++    return gen.target.makeCurrent(gen.target.display, surface, surface, gen.target.game);
++}
++
++void frameGenStart(const frame_gen_target_t *target) {
++    int mode = atomic_load_explicit(&pojav_environ->frameGenMode, memory_order_relaxed);
++    if (gen.running || gen.unsupported || mode == MODE_OFF) return;
++    EGLint width = 0, height = 0;
++    target->querySurface(target->display, target->window, EGL_WIDTH, &width);
++    target->querySurface(target->display, target->window, EGL_HEIGHT, &height);
++    // Something that only stands in for a window
++    if (width < 64 || height < 64) return;
++
++    if (!findHost(target)) {
++        gen.unsupported = true;
++        setState(STATE_UNSUPPORTED);
++        return;
++    }
++    gen.target = *target;
++    gen.width = width;
++    gen.height = height;
++    gen.mode = mode;
++    gen.quit = gen.broken = false;
++    gen.tick = gen.period = 0;
++    gen.context = EGL_NO_CONTEXT;
++    const EGLint size[] = {EGL_WIDTH, width, EGL_HEIGHT, height, EGL_NONE};
++    bool ok = true;
++    for (int i = 0; i < SLOTS; i++) {
++        gen.slots[i] = (slot_t) {.surface = h.eglCreatePbufferSurface(target->display, target->config, size)};
++        ok = ok && gen.slots[i].surface != EGL_NO_SURFACE;
++    }
++    gen.drawing = 0;
++    gen.slots[0].state = SLOT_DRAWING;
++    ok = ok && drawsInto(gen.slots[0].surface);
++    if (!ok || pthread_create(&gen.thread, NULL, showFrames, NULL) != 0) {
++        LOGE("Cannot start: %04x", h.eglGetError());
++        drawsInto(target->window);
++        destroySlots();
++        gen.unsupported = true;
++        setState(STATE_UNSUPPORTED);
++        return;
++    }
++    gen.running = true;
++    setState(STATE_RUNNING);
++}
++
++bool frameGenIsRunning(void) {
++    return gen.running;
++}
++
++void frameGenStop(void) {
++    if (!gen.running) return;
++    gen.quit = true;
++    pthread_join(gen.thread, NULL);
++    drawsInto(gen.target.window);
++    destroySlots();
++    gen.running = false;
++    setState(gen.unsupported ? STATE_UNSUPPORTED : STATE_OFF);
++}
++
++bool frameGenSwap(const frame_gen_target_t *target) {
++    EGLint width = gen.width, height = gen.height;
++    target->querySurface(target->display, target->window, EGL_WIDTH, &width);
++    target->querySurface(target->display, target->window, EGL_HEIGHT, &height);
++    if (gen.broken || gen.mode != atomic_load_explicit(&pojav_environ->frameGenMode, memory_order_relaxed) ||
++        gen.target.window != target->window || gen.target.game != target->game || width != gen.width || height != gen.height) {
++        return false;
++    }
++
++    slot_t *done = &gen.slots[gen.drawing];
++    // Nothing happens to a surface in memory, but wrappers finish their frame here
++    target->swapBuffers(target->display, done->surface);
++    done->drawn = finishDrawing();
++
++    pthread_mutex_lock(&gen.lock);
++    done->state = SLOT_WAITING;
++    done->time = nowNs();
++    int next = -1, before = -1;
++    for (int i = 0; i < SLOTS; i++) {
++        slot_t *slot = &gen.slots[i];
++        if (slot == done || slot->state == SLOT_COPYING) continue;
++        if (before < 0 || slot->time > gen.slots[before].time) before = i;
++        bool better = next < 0 || (slot->state == SLOT_FREE) > (gen.slots[next].state == SLOT_FREE) ||
++                      (slot->state == gen.slots[next].state && slot->time < gen.slots[next].time);
++        if (better) next = i;
++    }
++    gen.slots[next].state = SLOT_DRAWING;
++    pthread_mutex_unlock(&gen.lock);
++
++    // One frame ahead of the graphics chip is enough, more would only make the controls lag
++    isDone(gen.slots[before].drawn, 200 * MS);
++    slot_t *slot = &gen.slots[next];
++    forget(&slot->drawn);
++    if (slot->copied != EGL_NO_SYNC_KHR) h.eglWaitSync(target->display, slot->copied, 0);
++    forget(&slot->copied);
++    gen.drawing = next;
++    return drawsInto(slot->surface);
++}
++
++int frameGenLeastFactor(void) {
++    int factor = atomic_load_explicit(&pojav_environ->frameGenFactor, memory_order_relaxed);
++    return factor > 0 ? factor : 200;
++}
++
++bool frameGenPhase(int64_t *tick, int64_t *period) {
++    *tick = gen.tick;
++    *period = gen.period;
++    return atomic_load_explicit(&pojav_environ->frameGenState, memory_order_relaxed) == STATE_RUNNING && *period > 0;
++}
+diff --git a/ZalithLauncher/src/main/jni/frame_gen.h b/ZalithLauncher/src/main/jni/frame_gen.h
+new file mode 100644
+index 0000000..9df25e9
+--- /dev/null
++++ b/ZalithLauncher/src/main/jni/frame_gen.h
+@@ -0,0 +1,37 @@
++#ifndef ZL_FRAME_GEN_H
++#define ZL_FRAME_GEN_H
++
++#include <EGL/egl.h>
++#include <stdbool.h>
++#include <stdint.h>
++
++typedef struct {
++    EGLDisplay display;
++    EGLConfig config;
++    EGLSurface window;
++    EGLContext game;
++    // Of the renderer, so that a wrapper around EGL knows what is current and can finish its frame
++    EGLBoolean (*makeCurrent)(EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLContext ctx);
++    EGLBoolean (*swapBuffers)(EGLDisplay dpy, EGLSurface draw);
++    EGLBoolean (*querySurface)(EGLDisplay dpy, EGLSurface surface, EGLint attribute, EGLint *value);
++} frame_gen_target_t;
++
++// While it runs: takes the frame that the game has just drawn. False if it cannot go on like that, because
++// the window or the settings have changed. Then it has to be stopped, and this one frame is lost
++bool frameGenSwap(const frame_gen_target_t *target);
++
++// Takes over the window if the player wants it. To be called after a frame was presented the usual way
++void frameGenStart(const frame_gen_target_t *target);
++
++bool frameGenIsRunning(void);
++
++// Gives the window back to the thread that draws. To be called by that thread
++void frameGenStop(void);
++
++// Pictures for 100 frames if the game is as fast as it is allowed to be
++int frameGenLeastFactor(void);
++
++// When the screen shows its next pictures, for the frame limiter. False while nothing is generated
++bool frameGenPhase(int64_t *tick, int64_t *period);
++
++#endif
+diff --git a/ZalithLauncher/src/main/jni/frame_limit.c b/ZalithLauncher/src/main/jni/frame_limit.c
+index 0335790..f1ad5f5 100644
+--- a/ZalithLauncher/src/main/jni/frame_limit.c
++++ b/ZalithLauncher/src/main/jni/frame_limit.c
+@@ -17,6 +17,7 @@
+ #include <unistd.h>
+ 
+ #include "environ/environ.h"
++#include "frame_gen.h"
+ 
+ static int64_t sNext = 0;
+ static int64_t sSlept = 0; // By the limiter, since the last frame
+@@ -70,6 +71,11 @@ void frameLimitWait(void) {
+     recordLoad(now);
+ 
+     int64_t frame = atomic_load_explicit(&pojav_environ->frameLimitNs, memory_order_relaxed);
++    int64_t tick, period;
++    bool generating = frameGenPhase(&tick, &period);
++    // The rest is generated, so the game does not have to draw more
++    int factor = frameGenLeastFactor();
++    if (generating && frame < period * factor / 100) frame = period * factor / 100;
+     if (frame <= 0) {
+         sNext = 0;
+         return;
+@@ -81,6 +87,13 @@ void frameLimitWait(void) {
+         sNext = now;
+         return;
+     }
++    if (generating) {
++        // Slowly towards the middle between two refreshes, where a little jitter does not move a frame to another one.
++        // Every second frame is half a refresh away from that at 1.5, so there it is a quarter for all of them
++        int64_t grid = factor % 100 == 0 ? period : period / 2, off = (sNext - tick) % grid, most = frame / 50;
++        off = (off < 0 ? off + grid : off) - grid / 2;
++        sNext -= off > most ? most : off < -most ? -most : off;
++    }
+     ts.tv_sec = sNext / 1000000000LL;
+     ts.tv_nsec = sNext % 1000000000LL;
+     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) != 0);
+@@ -93,6 +106,24 @@ Java_com_movtery_zalithlauncher_bridge_ZLBridge_setFrameLimit(__attribute__((unu
+     atomic_store_explicit(&pojav_environ->frameLimitNs, frame, memory_order_relaxed);
+ }
+ 
++JNIEXPORT void JNICALL
++Java_com_movtery_zalithlauncher_bridge_ZLBridge_setFrameGen(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jclass clazz, jint mode, jint factor) {
++    atomic_store_explicit(&pojav_environ->frameGenFactor, factor, memory_order_relaxed);
++    atomic_store_explicit(&pojav_environ->frameGenMode, mode, memory_order_relaxed);
++}
++
++JNIEXPORT jint JNICALL
++Java_com_movtery_zalithlauncher_bridge_ZLBridge_getFrameGenRate(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jclass clazz) {
++    int64_t tick, period;
++    if (frameGenPhase(&tick, &period)) return (jint) ((1000000000LL + period / 2) / period);
++    return atomic_load_explicit(&pojav_environ->frameGenState, memory_order_relaxed) < 0 ? -1 : 0;
++}
++
++JNIEXPORT jint JNICALL
++Java_com_movtery_zalithlauncher_bridge_ZLBridge_getShownFrames(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jclass clazz) {
++    return (jint) atomic_load_explicit(&pojav_environ->shownFrames, memory_order_relaxed);
++}
++
+ // Copies the times of the latest frames in microseconds, in no particular order. Returns how many
+ JNIEXPORT jint JNICALL
+ Java_com_movtery_zalithlauncher_bridge_ZLBridge_getFrameTimes(JNIEnv *env, __attribute__((unused)) jclass clazz, jintArray out) {
+diff --git a/ZalithLauncher/src/main/jni/tests/frame_gen_test.c b/ZalithLauncher/src/main/jni/tests/frame_gen_test.c
+new file mode 100644
+index 0000000..0e18ffd
+--- /dev/null
++++ b/ZalithLauncher/src/main/jni/tests/frame_gen_test.c
+@@ -0,0 +1,96 @@
++/*
++ * Runs frame_gen.c on a device: a small game draws 4 frames a second into a queue of pictures.
++ * Checks that there are more pictures than frames, that the last one is the latest frame, and that
++ * the window comes back afterwards. With a library as argument, the game draws through that wrapper.
++ *
++ *   cd ZalithLauncher/src/main/jni
++ *   clang --target=x86_64-linux-android29 "-DMAX_GAP=(900*MS)" -I. tests/frame_gen_test.c -o frame_gen_test \
++ *       -lEGL -lGLESv3 -landroid -lmediandk -llog -ldl
++ *   adb push frame_gen_test /data/local/tmp && adb shell /data/local/tmp/frame_gen_test [libmobileglues.so]
++ */
++#include "../frame_gen.c"
++
++#include <media/NdkImageReader.h>
++#include <stdio.h>
++
++static struct pojav_environ_s environment;
++struct pojav_environ_s *pojav_environ = &environment;
++
++static int failures;
++static _Atomic uint32_t lastPixel;
++
++#define CHECK(condition, name) do { \
++        bool passed = (condition); \
++        failures += !passed; \
++        printf("%s %s\n", passed ? "PASS" : "FAIL", name); \
++    } while (0)
++
++static void onImage(__attribute__((unused)) void *context, AImageReader *reader) {
++    AImage *image = NULL;
++    uint8_t *pixels;
++    int length;
++    if (AImageReader_acquireLatestImage(reader, &image) != AMEDIA_OK || image == NULL) return;
++    if (AImage_getPlaneData(image, 0, &pixels, &length) == AMEDIA_OK) lastPixel = *(uint32_t *) pixels;
++    AImage_delete(image);
++}
++
++int main(int argc, char **argv) {
++    void *library = dlopen(argc > 1 ? argv[1] : "libEGL.so", RTLD_NOW);
++    if (library == NULL) return puts(dlerror()), 1;
++    get_proc_t getProc = (get_proc_t) dlsym(library, "eglGetProcAddress");
++    void *symbol;
++#define GAME(name) __typeof__(name) *game_##name = (symbol = dlsym(library, #name)) ? symbol : getProc(#name);
++    GAME(eglGetDisplay) GAME(eglInitialize) GAME(eglChooseConfig) GAME(eglCreateContext) GAME(eglCreateWindowSurface)
++    GAME(eglMakeCurrent) GAME(eglSwapInterval) GAME(eglSwapBuffers) GAME(eglQuerySurface) GAME(eglGetCurrentSurface)
++    GAME(glBindFramebuffer) GAME(glClearColor) GAME(glClear)
++
++    AImageReader *reader;
++    ANativeWindow *window;
++    AImageReader_new(320, 192, AIMAGE_FORMAT_RGBA_8888, 3, &reader);
++    AImageReader_ImageListener listener = {NULL, onImage};
++    AImageReader_setImageListener(reader, &listener);
++    AImageReader_getWindow(reader, &window);
++
++    EGLDisplay display = game_eglGetDisplay(EGL_DEFAULT_DISPLAY);
++    game_eglInitialize(display, NULL, NULL);
++    const EGLint wanted[] = {EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 24,
++                             EGL_SURFACE_TYPE, EGL_WINDOW_BIT | EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_NONE};
++    const EGLint version[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
++    EGLConfig config;
++    EGLint count;
++    game_eglChooseConfig(display, wanted, &config, 1, &count);
++    EGLContext context = game_eglCreateContext(display, config, EGL_NO_CONTEXT, version);
++    EGLSurface surface = game_eglCreateWindowSurface(display, config, window, NULL);
++    game_eglMakeCurrent(display, surface, surface, context);
++    game_eglSwapInterval(display, 0);
++    frame_gen_target_t target = {display, config, surface, context, game_eglMakeCurrent, game_eglSwapBuffers, game_eglQuerySurface};
++
++    for (int mode = MODE_OFF; mode <= MODE_SMOOTH; mode++) {
++        environment.frameGenMode = mode;
++        uint32_t shown = environment.shownFrames;
++        const int frames = 40;
++        for (int i = 0; i < frames; i++) {
++            game_glBindFramebuffer(GL_FRAMEBUFFER, 0);
++            // Green only in the last frame
++            game_glClearColor(0, i == frames - 1 ? 1 : 0, i % 2 ? 1 : 0.5f, 1);
++            game_glClear(GL_COLOR_BUFFER_BIT);
++            usleep(250000);
++            if (!frameGenIsRunning()) {
++                game_eglSwapBuffers(display, surface);
++                frameGenStart(&target);
++            } else if (!frameGenSwap(&target)) {
++                frameGenStop();
++            }
++        }
++        sleep(3);
++        printf("mode %d: %d frames, %u generated and shown\n", mode, frames, environment.shownFrames - shown);
++        CHECK(lastPixel == 0xffffff00, "the last picture is the latest frame");
++        if (mode != MODE_OFF) CHECK(environment.shownFrames - shown > (uint32_t) frames * 2, "more pictures than frames");
++    }
++
++    frameGenStop();
++    CHECK(game_eglGetCurrentSurface(EGL_DRAW) == surface, "the window is back");
++    CHECK(game_eglSwapBuffers(display, surface), "and the game presents by itself");
++    printf("%d failed\n", failures);
++    return failures;
++}
+diff --git a/ZalithLauncher/src/main/res/values-in/strings.xml b/ZalithLauncher/src/main/res/values-in/strings.xml
+index 580acf0..9e7bf47 100644
+--- a/ZalithLauncher/src/main/res/values-in/strings.xml
++++ b/ZalithLauncher/src/main/res/values-in/strings.xml
+@@ -1845,8 +1845,8 @@
+     <string name="music_bar_hidden">Musik tetap jalan. Nyalakan lagi barnya di menu game bagian Musik</string>
+     <string name="music_audius_hint">Judul, artis atau genre</string>
+     <string name="music_audius_summary">Lagu gratis dari artis independen, diputar dari audius.co. Tanpa jendela dan tetap jalan di latar belakang. Vitrum tidak berafiliasi dengan Audius</string>
+-    <string name="settings_game_mod_check_title">Cek mod sebelum mulai</string>
+-    <string name="settings_game_mod_check_summary">Menemukan mod yang hilang, dobel, atau salah sebelum bikin game crash</string>
++    <string name="settings_mod_check_title">Cek mod dan pencari mod rusak</string>
++    <string name="settings_mod_check_summary">Mencari mod yang salah, dobel, atau hilang sebelum mulai, dan membantu mencari mod rusak setelah crash. Biarkan mati kalau pakai Sinytra Connector atau Kilt</string>
+     <string name="mod_check_button">Cek mod</string>
+     <string name="mod_check_title">Cek mod</string>
+     <string name="mod_check_running">Mengecek mod kamu</string>
+@@ -2061,8 +2061,7 @@
+     <string name="turbo_crash_off">Main tanpa turbo</string>
+     <string name="video_volume">Volume video</string>
+     <string name="video_topic_all">Semua</string>
+-    <string name="video_topic_horror">Mod horor</string>
+-    <string name="video_topic_smp">Film SMP</string>
++    <string name="video_topic_movies">Film</string>
+     <string name="video_topic_hardcore">Hardcore</string>
+     <string name="video_topic_mods">Mod</string>
+     <string name="video_topic_builds">Bangunan</string>
+@@ -2077,4 +2076,46 @@
+     <string name="performance_mods_done">Ditambahkan: %s</string>
+     <string name="performance_mods_nothing">%s sudah punya semuanya, atau belum ada yang cocok</string>
+     <string name="performance_mods_failed">Modrinth tidak bisa dihubungi. Periksa koneksimu</string>
++    <string name="frame_gen_title">Frame generation</string>
++    <string name="frame_gen_summary">Menampilkan gambar buatan di antara frame game. Paling cocok kalau game berjalan di bawah 45 FPS</string>
++    <string name="frame_gen_light">Ringan</string>
++    <string name="frame_gen_smooth">Halus</string>
++    <string name="frame_gen_off_summary">Hanya frame dari game</string>
++    <string name="frame_gen_light_summary">Mencampur dua frame. Ringan, tapi gerakan cepat meninggalkan bayangan</string>
++    <string name="frame_gen_smooth_summary">Mengikuti gerakan, jadi gambar tetap tajam. Lebih berat untuk GPU</string>
++    <string name="frame_gen_factor_title">Pengali</string>
++    <string name="frame_gen_factor_summary">Gambar di layar untuk tiap frame dari game</string>
++    <string name="frame_gen_factor_auto_summary">Memenuhi layar, sampai 4 gambar untuk tiap frame</string>
++    <string name="frame_gen_factor_1_5_summary">40 FPS jadi 60. Kontrol paling sedikit terlambat</string>
++    <string name="frame_gen_factor_2_summary">30 FPS jadi 60</string>
++    <string name="frame_gen_factor_3_summary">20 FPS jadi 60. Untuk modpack berat, kontrol paling terlambat</string>
++    <string name="frame_gen_running">%1$d FPS digambar, %2$d ditampilkan. Game menggambar paling banyak %3$d di layar ini, dan kontrol sedikit lebih lambat</string>
++    <string name="frame_gen_not_running">Tidak berjalan. Butuh renderer yang memakai OpenGL ES, seperti MobileGlues, dan Minecraft di bawah 26.3</string>
++    <string name="booster_hold_frame_gen">%1$d FPS sudah cukup, sisanya dari frame generation</string>
++    <string name="hud_title">Tampilan dalam game</string>
++    <string name="hud_summary">Info game dan HP yang muncul saat bermain</string>
++    <string name="hud_mode_normal">Normal</string>
++    <string name="hud_mode_advanced">Lanjutan</string>
++    <string name="hud_items">Detail</string>
++    <string name="hud_items_summary">Begini tampilannya di dalam game</string>
++    <string name="hud_hidden">Disembunyikan HP kamu</string>
++    <string name="hud_place">Posisi</string>
++    <string name="hud_place_left">Kiri</string>
++    <string name="hud_place_center">Tengah</string>
++    <string name="hud_place_right">Kanan</string>
++    <string name="hud_opacity">Opasitas latar</string>
++    <string name="hud_gpu_model">Model GPU</string>
++    <string name="hud_engine">Nama renderer</string>
++    <string name="hud_cpu_usage">Pemakaian CPU</string>
++    <string name="hud_gpu_usage">Pemakaian GPU</string>
++    <string name="hud_power">Daya</string>
++    <string name="hud_frame_rate">Frame rate</string>
++    <string name="hud_frame_graph">Grafik frame</string>
++    <string name="hud_memory">Pemakaian memori</string>
++    <string name="hud_cpu_heat">Suhu CPU</string>
++    <string name="hud_battery">Baterai</string>
++    <string name="last_game_title">Game terakhir</string>
++    <string name="last_game_summary">%1$s, %2$s di dalam dunia</string>
++    <string name="last_game_battery">Baterai terpakai</string>
++    <string name="last_game_hottest">Terpanas</string>
+ </resources>
+diff --git a/ZalithLauncher/src/main/res/values/strings.xml b/ZalithLauncher/src/main/res/values/strings.xml
+index f2e6604..b968e76 100644
+--- a/ZalithLauncher/src/main/res/values/strings.xml
++++ b/ZalithLauncher/src/main/res/values/strings.xml
+@@ -3462,8 +3462,8 @@
+     <string name="music_source_audius" translatable="false">Audius</string>
+     <string name="music_audius_hint">Title, artist or genre</string>
+     <string name="music_audius_summary">Free songs by independent artists, streamed by audius.co. They play without a window and in the background. Vitrum is not affiliated with Audius</string>
+-    <string name="settings_game_mod_check_title">Check mods before starting</string>
+-    <string name="settings_game_mod_check_summary">Finds missing, doubled and wrong mods before they crash the game</string>
++    <string name="settings_mod_check_title">Mod check and bad mod finder</string>
++    <string name="settings_mod_check_summary">Looks for wrong, doubled and missing mods before the start, and helps to find a bad one after a crash. Leave it off with Sinytra Connector or Kilt</string>
+     <string name="mod_check_button">Check mods</string>
+     <string name="mod_check_title">Mod check</string>
+     <string name="mod_check_running">Checking your mods</string>
+@@ -3684,8 +3684,7 @@
+     <string name="turbo_crash_off">Play without Turbo</string>
+     <string name="video_volume">Video volume</string>
+     <string name="video_topic_all">All</string>
+-    <string name="video_topic_horror">Horror mods</string>
+-    <string name="video_topic_smp">SMP movies</string>
++    <string name="video_topic_movies">Movies</string>
+     <string name="video_topic_hardcore">Hardcore</string>
+     <string name="video_topic_mods">Mods</string>
+     <string name="video_topic_builds">Builds</string>
+@@ -3700,4 +3699,46 @@
+     <string name="performance_mods_done">Added: %s</string>
+     <string name="performance_mods_nothing">%s has everything already, or nothing exists for it</string>
+     <string name="performance_mods_failed">Modrinth could not be reached. Check your connection</string>
++    <string name="frame_gen_title">Frame generation</string>
++    <string name="frame_gen_summary">Shows generated pictures between the frames of the game. Best if the game runs below 45 FPS</string>
++    <string name="frame_gen_light">Light</string>
++    <string name="frame_gen_smooth">Smooth</string>
++    <string name="frame_gen_off_summary">Only the frames of the game</string>
++    <string name="frame_gen_light_summary">Blends two frames. Costs little, but fast movement leaves a shadow</string>
++    <string name="frame_gen_smooth_summary">Follows the movement, so the picture stays sharp. Needs more of the graphics chip</string>
++    <string name="frame_gen_factor_title">Multiplier</string>
++    <string name="frame_gen_factor_summary">Pictures on the screen for each frame of the game</string>
++    <string name="frame_gen_factor_auto_summary">Fills up the screen, with up to 4 pictures for each frame</string>
++    <string name="frame_gen_factor_1_5_summary">40 FPS become 60. Controls lag the least</string>
++    <string name="frame_gen_factor_2_summary">30 FPS become 60</string>
++    <string name="frame_gen_factor_3_summary">20 FPS become 60. For heavy modpacks, controls lag the most</string>
++    <string name="frame_gen_running">%1$d FPS drawn, %2$d shown. The game draws at most %3$d on this screen, and controls react a little later</string>
++    <string name="frame_gen_not_running">Not running. It needs a renderer that draws with OpenGL ES, like MobileGlues, and Minecraft older than 26.3</string>
++    <string name="booster_hold_frame_gen">%1$d FPS are enough, frame generation adds the rest</string>
++    <string name="hud_title">In-game display</string>
++    <string name="hud_summary">What the game shows about itself and your phone</string>
++    <string name="hud_mode_normal">Normal</string>
++    <string name="hud_mode_advanced">Advanced</string>
++    <string name="hud_items">Details</string>
++    <string name="hud_items_summary">This is how it looks in the game</string>
++    <string name="hud_hidden">Hidden by your phone</string>
++    <string name="hud_place">Position</string>
++    <string name="hud_place_left">Left</string>
++    <string name="hud_place_center">Center</string>
++    <string name="hud_place_right">Right</string>
++    <string name="hud_opacity">Background opacity</string>
++    <string name="hud_gpu_model">GPU model</string>
++    <string name="hud_engine">Renderer name</string>
++    <string name="hud_cpu_usage">CPU usage</string>
++    <string name="hud_gpu_usage">GPU usage</string>
++    <string name="hud_power">Power</string>
++    <string name="hud_frame_rate">Frame rate</string>
++    <string name="hud_frame_graph">Frame graph</string>
++    <string name="hud_memory">Memory usage</string>
++    <string name="hud_cpu_heat">CPU temperature</string>
++    <string name="hud_battery">Battery</string>
++    <string name="last_game_title">Last game</string>
++    <string name="last_game_summary">%1$s, %2$s in a world</string>
++    <string name="last_game_battery">Battery used</string>
++    <string name="last_game_hottest">Hottest</string>
+ </resources>
+diff --git a/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/game/booster/BoosterGuardTest.kt b/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/game/booster/BoosterGuardTest.kt
+index adc22df..be738b4 100644
+--- a/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/game/booster/BoosterGuardTest.kt
++++ b/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/game/booster/BoosterGuardTest.kt
+@@ -1,6 +1,7 @@
+ package com.movtery.zalithlauncher.game.booster
+ 
+ import android.os.PowerManager
++import com.movtery.zalithlauncher.setting.enums.FrameGenFactor
+ import org.junit.Assert.assertEquals
+ import org.junit.Assert.assertFalse
+ import org.junit.Assert.assertNull
+@@ -49,6 +50,8 @@ class BoosterGuardTest {
+         assertEquals(FrameLimit(45, FrameHold.HEAT), combineLimits(60, 45, 0))
+         assertEquals(FrameLimit(30, FrameHold.BATTERY), combineLimits(0, 45, 30))
+         assertEquals("the player's own limit is no holding back", FrameLimit(30), combineLimits(30, 45, 45))
++        assertEquals(listOf(30, 40, 30, 20), FrameGenFactor.entries.map { it.drawn(60) })
++        assertEquals("the other half is generated", FrameLimit(60, FrameHold.FRAME_GEN), combineLimits(90, 0, 0, frameGen = 60))
+     }
+ 
+     @Test
+diff --git a/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/game/booster/HudReadingsTest.kt b/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/game/booster/HudReadingsTest.kt
+new file mode 100644
+index 0000000..531312a
+--- /dev/null
++++ b/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/game/booster/HudReadingsTest.kt
+@@ -0,0 +1,54 @@
++package com.movtery.zalithlauncher.game.booster
++
++import com.movtery.zalithlauncher.setting.enums.HudItem
++import com.movtery.zalithlauncher.ui.screens.game.elements.hudText
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class HudReadingsTest {
++    @Test
++    fun understandsEveryMaker() {
++        assertEquals(37, parseGpuUsage("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage", "37 %\n"))
++        assertEquals(50, parseGpuUsage("/sys/class/kgsl/kgsl-3d0/gpubusy", "  512345  1024690\n"))
++        assertEquals("asleep", 0, parseGpuUsage("/sys/class/kgsl/kgsl-3d0/gpubusy", "      0       0"))
++        assertEquals(42, parseGpuUsage("/sys/kernel/ged/hal/gpu_utilization", "42 0 58"))
++        assertNull(parseGpuUsage("/sys/kernel/gpu/gpu_busy", ""))
++        assertNull("no percentage", parseGpuUsage("/sys/kernel/gpu/gpu_busy", "585000000"))
++        assertEquals(61, parseCelsius("61234\n"))
++        assertEquals(61, parseCelsius("61"))
++        assertNull("a sensor that is off", parseCelsius("-40000"))
++        assertNull(parseCelsius("n/a"))
++    }
++
++    @Test
++    fun readsThePower() {
++        assertEquals(4.0f, wattsOf(-1_000_000, 4_000, charging = false)!!, 0.01f)
++        assertEquals("milliamperes", 4.0f, wattsOf(1_000, 4_000, charging = false)!!, 0.01f)
++        assertNull(wattsOf(-1_000_000, 4_000, charging = true))
++        assertNull("not known", wattsOf(Int.MIN_VALUE, 4_000, charging = false))
++        assertNull(wattsOf(0, 4_000, charging = false))
++    }
++
++    @Test
++    fun saysOnlyWhatIsKnown() {
++        val none = HudReadings()
++        assertNull(hudText(HudItem.GPU_USAGE, none, null, 60))
++        assertNull(hudText(HudItem.CPU_HEAT, none, null, 60))
++        assertEquals("FPS" to "30", hudText(HudItem.FRAME_RATE, none, null, 30))
++        assertEquals("FPS" to "30 → 60", hudText(HudItem.FRAME_RATE, none.copy(shownFps = 60), null, 30))
++        val battery = DeviceStatus(batteryPercent = 82, charging = false, batteryCelsius = 37.6f, thermal = null)
++        assertEquals("BAT" to "82% 38°C", hudText(HudItem.BATTERY, none.copy(battery = battery), null, 30))
++    }
++
++    @Test
++    fun remembersTheGame() {
++        val status = DeviceStatus(batteryPercent = 80, charging = false, batteryCelsius = 35f, thermal = null)
++        val diary = GameDiary("1.20.1")
++        assertNull("in the menu", diary.note(100_000, null, status))
++        assertNull("too short", diary.note(30_000, FrameStats(60, 40, 30), status))
++        val game = diary.note(90_000, FrameStats(40, 20, 60), status.copy(batteryPercent = 77, batteryCelsius = 41f))!!
++        assertEquals(LastGame("1.20.1", 120_000, averageFps = 45, lowFps = 40, batteryUsed = 3, hottestCelsius = 41f), game)
++        assertNull(diary.note(5_000, null, status.copy(charging = true))!!.batteryUsed)
++    }
++}
+diff --git a/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/music/VideoTopicTest.kt b/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/music/VideoTopicTest.kt
+index f4d397e..7854d0a 100644
+--- a/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/music/VideoTopicTest.kt
++++ b/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/music/VideoTopicTest.kt
+@@ -23,17 +23,17 @@ class VideoTopicTest {
+     @Test
+     fun keepsWhatBelongsToTheTopic() {
+         val json = """{"items":[${listOf(
+-            video("a", "The Scariest Minecraft Horror Mod"),
+-            video("b", "This Minecraft Horror Mod #shorts", duration = "PT45S"),
+-            video("c", "I played a horror game"),
++            video("a", "The Longest Minecraft War"),
++            video("b", "This Minecraft War #shorts", duration = "PT45S"),
++            video("c", "I watched a war movie"),
+             video("d", "A cute Minecraft house"),
+-            video("e", "The Cave Dweller is back", more = ""","tags":["Minecraft","mods"]"""),
+-            video("f", "Haunted", more = ""","description":"A horror modpack for MINECRAFT""""),
+-            video("g", "Minecraft horror live", live = "live"),
+-            video("h", "Minecraft horror by another channel")
++            video("e", "The Kingdom is back", more = ""","tags":["Minecraft","mods"]"""),
++            video("f", "Lifesteal", more = ""","description":"A story on a MINECRAFT server""""),
++            video("g", "Minecraft SMP live", live = "live"),
++            video("h", "Minecraft SMP by another channel")
+         ).joinToString(",")}]}"""
+-        val horror = VideoTopic.HORROR.sources.first().title
+-        assertEquals(listOf("f", "e", "a"), topicVideos(json, linkedSetOf("f", "g", "e", "d", "c", "b", "a"), horror).map { it.youTubeId })
++        val movies = VideoTopic.SMP.sources.first().title
++        assertEquals(listOf("f", "e", "a"), topicVideos(json, linkedSetOf("f", "g", "e", "d", "c", "b", "a"), movies).map { it.youTubeId })
+         assertEquals("some channels only make what fits", listOf("a", "d"), topicVideos(json, linkedSetOf("a", "d"), null).map { it.youTubeId })
+     }
+ 
+@@ -48,7 +48,7 @@ class VideoTopicTest {
+         val channels = (VideoTopic.entries - VideoTopic.ALL).flatMap { topic -> topic.sources.map { it.channel } }
+         assertTrue(channels.all { Regex("UC[A-Za-z0-9_-]{22}").matches(it) })
+         assertEquals("none twice", channels.size, channels.distinct().size)
+-        assertEquals("something of each", 10, VideoTopic.ALL.sources.size)
++        assertEquals("something of each", 8, VideoTopic.ALL.sources.size)
+         assertTrue("one request for all of them", VideoTopic.ALL.sources.size * VideoTopic.ALL.perSource <= 50)
+     }
+ 
+@@ -65,6 +65,6 @@ class VideoTopicTest {
+         assertEquals(videos, VideoTopicStore.read(VideoTopic.SMP, now + hour)!!.videos)
+         assertTrue(VideoTopicStore.read(VideoTopic.SMP, now + hour)!!.isFresh)
+         assertFalse(VideoTopicStore.read(VideoTopic.SMP, now + 13 * hour)!!.isFresh)
+-        assertNull(VideoTopicStore.read(VideoTopic.HORROR))
++        assertNull(VideoTopicStore.read(VideoTopic.MODS))
+     }
+ }
+diff --git a/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/ui/ScreenRenderTest.kt b/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/ui/ScreenRenderTest.kt
+index 8e78875..d5b76d8 100644
+--- a/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/ui/ScreenRenderTest.kt
++++ b/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/ui/ScreenRenderTest.kt
+@@ -109,6 +109,7 @@ import com.movtery.zalithlauncher.ui.screens.game.elements.GameMusicContent
+ import com.movtery.zalithlauncher.ui.screens.game.elements.GameVideoContent
+ import com.movtery.zalithlauncher.ui.screens.game.elements.SpeedTestCard
+ import com.movtery.zalithlauncher.ui.screens.game.elements.YouTubePlayerWindow
++import com.movtery.zalithlauncher.ui.screens.game.elements.hudPlace
+ import com.movtery.zalithlauncher.ui.screens.main.CrashFix
+ import com.movtery.zalithlauncher.ui.screens.main.CrashHelp
+ import com.movtery.zalithlauncher.ui.screens.main.CrashHelpContent
+@@ -549,6 +550,26 @@ class PrismColorsDefaultRenderTest : ScreenRender() {
+     @Config(qualifiers = "in-w800dp-h1100dp-420dpi") @Test fun render() =
+         prismColors("prism_colors_default", PrismColors(), dark = false, page = NormalNavKey.Settings.Launcher)
+ }
++class HudSettingsRenderTest : ScreenRender() {
++    @Config(qualifiers = "w891dp-h1100dp-420dpi") @Test fun render() {
++        com.movtery.zalithlauncher.setting.GameUiSettings.hudMode.save(com.movtery.zalithlauncher.setting.enums.HudMode.ADVANCED)
++        settings("hud_settings", true, GlassMode.FULL)
++    }
++}
++class HudSettingsIndonesianRenderTest : ScreenRender() {
++    @Config(qualifiers = "in-w800dp-h1700dp-420dpi") @Test fun render() {
++        com.movtery.zalithlauncher.setting.GameUiSettings.hudMode.save(com.movtery.zalithlauncher.setting.enums.HudMode.ADVANCED)
++        prism("hud_settings_in", false, NormalNavKey.Settings.Launcher)
++    }
++}
++class BoosterReportRenderTest : ScreenRender() {
++    @Config(qualifiers = "w891dp-h1500dp-420dpi") @Test fun render() {
++        com.movtery.zalithlauncher.setting.GameSettings.frameGen.save(com.movtery.zalithlauncher.setting.enums.FrameGenMode.SMOOTH)
++        RuntimeEnvironment.getApplication().let { it.applicationInfo.nativeLibraryDir = it.filesDir.absolutePath; PathManager.refreshPaths(it) }
++        com.movtery.zalithlauncher.game.booster.LastGameStore.write(com.movtery.zalithlauncher.game.booster.LastGame("Fabric 1.21.1", 4_320_000, 58, 41, 12, 41.3f))
++        settings("booster_report", true, GlassMode.FULL, NormalNavKey.Settings.Booster)
++    }
++}
+ class BoosterRenderTest : ScreenRender() { @Test fun render() = settings("booster", true, GlassMode.FULL, NormalNavKey.Settings.Booster) }
+ 
+ /** The player with songs but without its service or network */
+@@ -766,6 +787,31 @@ abstract class GameMenuRender : ScreenRender() {
+     }
+ }
+ class GameMenuDayRenderTest : GameMenuRender() { @Test fun render() = menu("menu_game", 0, UiStyle.GLASS) }
++class GameHudRenderTest : GameMenuRender() {
++    @Test fun render() = menu("hud_game", 0, UiStyle.GLASS, menu = MenuState.HIDE) {
++        val readings = com.movtery.zalithlauncher.game.booster.HudReadings(
++            gpuModel = "Adreno 740", cpuPercent = 38, gpuPercent = 71, watts = 5.4f, usedMemory = 5_600_000_000, totalMemory = 8_200_000_000,
++            cpuCelsius = 63, battery = com.movtery.zalithlauncher.game.booster.DeviceStatus(82, false, 38.2f, 0), shownFps = 60
++        )
++        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
++            com.movtery.zalithlauncher.ui.screens.game.elements.HudBar(
++                items = com.movtery.zalithlauncher.setting.enums.HudItem.entries, readings = readings, engine = "MobileGlues", fps = 30,
++                frames = IntArray(60) { if (it == 22) 71_000 else 32_000 + it * 7 % 5 * 700 }, opacity = 0.55f,
++                modifier = hudPlace(com.movtery.zalithlauncher.setting.enums.HudPlace.CENTER, androidx.compose.ui.geometry.Offset.Zero)
++            )
++        }
++    }
++}
++class GameMenuFrameGenRenderTest : GameMenuRender() {
++    @Config(qualifiers = "w891dp-h1200dp-420dpi") @Test fun render() {
++        com.movtery.zalithlauncher.setting.GameSettings.frameGen.save(com.movtery.zalithlauncher.setting.enums.FrameGenMode.SMOOTH)
++        com.movtery.zalithlauncher.setting.GameSettings.frameGenFactor.save(com.movtery.zalithlauncher.setting.enums.FrameGenFactor.ONE_AND_A_HALF)
++        menu("menu_frame_gen", 3, UiStyle.GLASS)
++    }
++}
++class GameMenuHudRenderTest : GameMenuRender() {
++    @Config(qualifiers = "w891dp-h1200dp-420dpi") @Test fun render() = menu("menu_hud", 0, UiStyle.GLASS)
++}
+ class GameMenuBoostRenderTest : GameMenuRender() { @Test fun render() = menu("menu_boost", 3, UiStyle.GLASS, night = true, controls = 1) }
+ class GameMenuMusicRenderTest : GameMenuRender() { @Test fun render() = menu("menu_music", 1, UiStyle.GLASS) }
+ class GameMenuLightRenderTest : GameMenuRender() { @Test fun render() = menu("menu_light", 0, UiStyle.GLASS, dark = false, night = true) }
+diff --git a/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/viewmodel/ModDoctorTest.kt b/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/viewmodel/ModDoctorTest.kt
+index a2b7ef2..f4f1ff1 100644
+--- a/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/viewmodel/ModDoctorTest.kt
++++ b/ZalithLauncher/src/test/java/com/movtery/zalithlauncher/viewmodel/ModDoctorTest.kt
+@@ -11,6 +11,7 @@ import com.movtery.zalithlauncher.game.version.installed.VersionInfo
+ import com.movtery.zalithlauncher.game.version.installed.VersionType
+ import com.movtery.zalithlauncher.game.versioninfo.MinecraftVersion
+ import com.movtery.zalithlauncher.path.PathManager
++import com.movtery.zalithlauncher.setting.GameSettings
+ import com.movtery.zalithlauncher.ui.ShadowMMKV
+ import com.movtery.zalithlauncher.ui.screens.main.CrashHelper
+ import java.io.File
+@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit
+ import java.util.zip.ZipEntry
+ import java.util.zip.ZipOutputStream
+ import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
+ import org.junit.Assert.assertNull
+ import org.junit.Assert.assertTrue
+ import org.junit.Before
+@@ -67,6 +69,7 @@ class ModDoctorTest {
+             VersionInfo("1.20.1", VersionInfo.QuickPlay(false, false, false), listOf(VersionInfo.LoaderInfo(ModLoader.FABRIC, "0.16.0")), MinecraftVersion.Type.Release),
+             true, VersionType.MODLOADERS
+         )
++        GameSettings.modCheck.save(true)
+         doctor = ModDoctorViewModel()
+         CoroutineScope(Dispatchers.Main).launch { doctor.plays.collect { plays += it } }
+     }
+@@ -100,6 +103,16 @@ class ModDoctorTest {
+         assertEquals("the one from before is still there", 1, (doctor.state as ModDoctorState.Checked).issues.size)
+     }
+ 
++    @Test
++    fun leavesTheModsAloneUnlessWanted() {
++        assertFalse("off by default", GameSettings.modCheck.defaultValue)
++        GameSettings.modCheck.save(false)
++        mod("a", "\"b\":\"*\"")
++        doctor.beforeLaunch(version, null)
++        wait { plays.isNotEmpty() }
++        assertEquals(ModDoctorState.Hidden, doctor.state)
++    }
++
+     @Test
+     fun knowsWhatOnlyTheGameHasTold() {
+         mod("a")
